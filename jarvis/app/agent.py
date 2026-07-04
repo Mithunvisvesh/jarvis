@@ -244,6 +244,7 @@ def ui_frontend_node(ctx, node_input) -> str:
         ctx.state["ramLoad"] = complete_data.get("ramLoad")
         ctx.state["diskLoad"] = complete_data.get("diskLoad")
         ctx.state["gpuLoad"] = complete_data.get("gpuLoad")
+        ctx.state["temperature"] = complete_data.get("temperature")
         
     message = complete_data.get("message", "")
     return message

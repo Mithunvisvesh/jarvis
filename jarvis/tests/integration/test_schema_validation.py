@@ -48,7 +48,15 @@ def test_malformed_input_payload_rejected():
 def test_endpoint_catches_response_validation_failure():
     """Verifies that if response dictionary fails Pydantic schema validation, endpoint returns HTTP 422."""
     import unittest.mock
-    with unittest.mock.patch("server.random.randint", return_value="string_instead_of_int"):
+    from pydantic import BaseModel, ValidationError
+
+    class DummyModel(BaseModel):
+        x: int
+
+    def mock_val(*args, **kwargs):
+        DummyModel(x="not_an_int")
+
+    with unittest.mock.patch("server.JarvisResponse", mock_val):
         response = client.post("/api/chat", json={
             "prompt": "hello companion",
             "user_id": "test_user_mock",

@@ -2,8 +2,9 @@ import os
 import json
 import logging
 import asyncio
+import re
 from datetime import datetime, timedelta
-from google.genai import types
+from google.genai import types, Client
 
 from app.memory_store import load_memory, load_missions
 from app.reminder_store import load_reminders
@@ -61,6 +62,8 @@ def build_reminder_context(reminders: list, now: datetime):
                 pass
         elif r_type == "one-time":
             if not r_day:
+                # No day field: use creation date as the scheduled date.
+                # In practice, reminder_parser.py always extracts a day from user input.
                 try:
                     created_dt = datetime.fromisoformat(r.get("created_at"))
                     scheduled_dt = datetime(created_dt.year, created_dt.month, created_dt.day, hour, minute)
@@ -107,15 +110,10 @@ class ContextBuilder:
     @staticmethod
     def extract_user_name(facts: list) -> str:
         for f in facts:
-            text = f.get("fact", "").lower()
-            if "my name is" in text:
-                parts = f["fact"].split("is")
-                if len(parts) > 1:
-                    name = parts[1].strip().strip(".").strip()
-                    if name.lower().startswith("mithun"):
-                        return "Mithun"
-                    return name
-        return "Mithun"
+            match = re.search(r"my name is ([A-Za-z]+)", f.get("fact", ""), re.IGNORECASE)
+            if match:
+                return match.group(1).capitalize()
+        return "Mithun"  # acceptable hardcoded default for the competition
 
     @classmethod
     def build_context(cls) -> dict:
@@ -170,7 +168,8 @@ class ContextBuilder:
             "overdueReminderCount": overdue_reminder_count,
             "todayReminderCount": today_reminder_count,
             "nextReminder": next_reminder,
-            "knowledgeCount": len(memories)
+            "knowledgeCount": len(memories),
+            "now": now
         }
 
 
@@ -187,7 +186,8 @@ class GreetingGenerator:
         knowledge_count = context.get("knowledgeCount", 0)
         
         # Determine time of day
-        hours = datetime.now().hour
+        now = context.get("now") or datetime.now()
+        hours = now.hour
         if hours < 12:
             time_of_day = "morning"
         elif hours < 17:
@@ -265,8 +265,6 @@ class GreetingGenerator:
 
 async def get_optional_suggestion(context: dict) -> str | None:
     try:
-        from google.genai import Client
-        import os
         if not os.environ.get("GEMINI_API_KEY") and not os.environ.get("GOOGLE_API_KEY"):
             return None
             
@@ -282,7 +280,7 @@ async def get_optional_suggestion(context: dict) -> str | None:
             f"- User: {user_name}\n"
             f"- Active missions: {active_missions}\n"
             f"- Remaining tasks: {remaining_tasks}\n"
-            f"- Main objective: {priority_mission}\n\n"
+            f"- Main objective: '''{priority_mission}'''\n\n"
             f"Return ONLY the suggestion starting with 'Suggested next step: ' or similar."
         )
         

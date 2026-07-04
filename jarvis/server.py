@@ -1,4 +1,3 @@
-import random
 import logging
 import os
 import json
@@ -215,7 +214,7 @@ async def chat_endpoint(request: JarvisRequest, use_workflow: bool = Query(True)
         ram_load = state.get("ramLoad") if is_system else None
         disk_load = state.get("diskLoad") if is_system else None
         gpu_load = state.get("gpuLoad") if is_system else None
-        temperature = random.randint(40, 65)
+        temperature = state.get("temperature") if is_system else None
 
         response_dict = {
             "status": "success",
