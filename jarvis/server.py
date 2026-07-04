@@ -609,6 +609,7 @@ async def export_diagnostics_endpoint(format: str = Query("json")):
             "total_memories": len(m_data.get("facts", [])),
             "total_reminders": len(r_data)
         },
+        "event_bus_subscribers": global_event_bus.stats(),
         "memories": m_data.get("facts", []),
         "reminders": r_data
     }
@@ -643,6 +644,17 @@ async def export_diagnostics_endpoint(format: str = Query("json")):
                 <tr><th>METRIC</th><th>VALUE</th></tr>
                 <tr><td>Total Memory Blocks</td><td>{export_data["database_stats"]["total_memories"]}</td></tr>
                 <tr><td>Total Scheduled Reminders</td><td>{export_data["database_stats"]["total_reminders"]}</td></tr>
+            </table>
+            
+            <h2>EVENT BUS SUBSCRIBERS</h2>
+            <table>
+                <tr><th>EVENT TYPE</th><th>SUBSCRIBERS COUNT</th></tr>
+        """
+        for et, count in export_data["event_bus_subscribers"].items():
+            et_escaped = html_lib.escape(str(et))
+            html_content += f"<tr><td>{et_escaped}</td><td>{count}</td></tr>"
+            
+        html_content += """
             </table>
             
             <h2>STORED MEMORIES</h2>
