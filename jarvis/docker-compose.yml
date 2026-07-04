@@ -12,3 +12,12 @@ services:
     volumes:
       - ./data:/workspace/data
       - ./logs:/workspace/logs
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "4173:4173"
+    command: npm run preview -- --host 0.0.0.0
+    depends_on:
+      - backend

@@ -132,7 +132,8 @@ def parse_reminder(prompt: str) -> dict:
             contents=f"'''{prompt}'''",
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
-                response_mime_type="application/json"
+                response_mime_type="application/json",
+                max_output_tokens=800
                )
         )
         if response.text:

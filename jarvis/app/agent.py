@@ -64,12 +64,16 @@ def orchestrator_node(ctx, node_input) -> Event:
                 system_instruction=(
                     "Classify the following user input into exactly one of: "
                     "SYSTEM, REMINDER, MEMORY_STORE, MEMORY_RECALL, MISSION, CHAT. "
-                    "Respond with ONLY the classification word."
-                )
+                    "Respond with a JSON object containing the classification, e.g. {\"intent\": \"SYSTEM\"}."
+                ),
+                response_mime_type="application/json",
+                max_output_tokens=800
             )
         )
         if response.text:
-            classification = response.text.strip().upper()
+            import json
+            parsed = json.loads(response.text)
+            classification = parsed.get("intent", "CHAT").strip().upper()
             valid_intents = {"SYSTEM", "REMINDER", "MEMORY_STORE", "MEMORY_RECALL", "MISSION", "CHAT"}
             classification_clean = re.sub(r"[^\w]", "", classification)
             if classification_clean in valid_intents:

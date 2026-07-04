@@ -104,7 +104,8 @@ class BackgroundDataAgent(A2AAgentBase):
                     model="gemini-2.5-flash",
                     contents=f"Text to extract fact from: '''{prompt}'''",
                     config=types.GenerateContentConfig(
-                        system_instruction="You are a fact extractor. Extract the main fact declared by the user as a clean single declarative sentence. Keep it concise. Refer to the user's scheduled tasks and active reminders as their Agenda. Never use the term Temporal Buffer."
+                        system_instruction="You are a fact extractor. Extract the main fact declared by the user as a clean single declarative sentence. Keep it concise. Refer to the user's scheduled tasks and active reminders as their Agenda. Never use the term Temporal Buffer.",
+                        max_output_tokens=800
                     )
                 )
                 if response.text:
@@ -164,7 +165,8 @@ class BackgroundDataAgent(A2AAgentBase):
                     model="gemini-2.5-flash",
                     contents=f"{CORE_USER_CONTEXT}\nThe user wants help with: '''{prompt}'''.\nBreak this into 5-7 specific, actionable tasks tailored to Mithun's context and the capstone deadline. Return a JSON array of task strings.",
                     config=types.GenerateContentConfig(
-                        response_mime_type="application/json"
+                        response_mime_type="application/json",
+                        max_output_tokens=800
                     )
                 )
                 tasks_text = response.text.strip() if response.text else "[]"
@@ -270,7 +272,8 @@ class UIFrontendAgent(A2AAgentBase):
                 model="gemini-2.5-flash",
                 contents=contents,
                 config=types.GenerateContentConfig(
-                    system_instruction=system_instruction
+                    system_instruction=system_instruction,
+                    max_output_tokens=800
                 )
             )
             for chunk in response_stream:

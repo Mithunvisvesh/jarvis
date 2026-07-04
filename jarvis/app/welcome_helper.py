@@ -301,5 +301,6 @@ async def get_optional_suggestion(context: dict) -> str | None:
         suggestion = await asyncio.wait_for(asyncio.to_thread(run_call), timeout=1.8)
         return suggestion if suggestion else None
     except Exception as e:
-        logger.warning(f"Optional suggestion generation omitted: {e}")
+        import logging
+        logging.warning(f"Optional suggestion generation failed: {e}")
         return None
