@@ -23,6 +23,10 @@ class EventBus:
             self._subscribers[event_type] = []
         self._subscribers[event_type].append(callback)
 
+    def unsubscribe(self, event_type: str, callback: Callable[[AgentEvent], None]):
+        if event_type in self._subscribers and callback in self._subscribers[event_type]:
+            self._subscribers[event_type].remove(callback)
+
     def publish(self, event: AgentEvent):
         # Validate event payload using Pydantic
         # If payload is valid, dispatch to subscribers

@@ -44,7 +44,11 @@ class AgentEngineApp(AdkApp):
     def register_feedback(self, feedback: dict[str, Any]) -> None:
         """Collect and log feedback."""
         feedback_obj = Feedback.model_validate(feedback)
-        self.logger.log_struct(feedback_obj.model_dump(), severity="INFO")
+        try:
+            self.logger.log_struct(feedback_obj.model_dump(), severity="INFO")
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).info(f"Local feedback log fallback: {feedback_obj.model_dump()}")
 
     def register_operations(self) -> dict[str, list[str]]:
         """Registers the operations of the Agent."""

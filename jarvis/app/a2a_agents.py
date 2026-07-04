@@ -102,7 +102,7 @@ class BackgroundDataAgent(A2AAgentBase):
                 client = Client()
                 response = client.models.generate_content(
                     model="gemini-2.5-flash",
-                    contents=prompt,
+                    contents=f"Text to extract fact from: '''{prompt}'''",
                     config=types.GenerateContentConfig(
                         system_instruction="You are a fact extractor. Extract the main fact declared by the user as a clean single declarative sentence. Keep it concise. Refer to the user's scheduled tasks and active reminders as their Agenda. Never use the term Temporal Buffer."
                     )
@@ -162,7 +162,7 @@ class BackgroundDataAgent(A2AAgentBase):
                 client = Client()
                 response = client.models.generate_content(
                     model="gemini-2.5-flash",
-                    contents=f"{CORE_USER_CONTEXT}\nThe user wants help with: '{prompt}'.\nBreak this into 5-7 specific, actionable tasks tailored to Mithun's context and the capstone deadline. Return a JSON array of task strings.",
+                    contents=f"{CORE_USER_CONTEXT}\nThe user wants help with: '''{prompt}'''.\nBreak this into 5-7 specific, actionable tasks tailored to Mithun's context and the capstone deadline. Return a JSON array of task strings.",
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json"
                     )
@@ -289,6 +289,200 @@ class UIFrontendAgent(A2AAgentBase):
             self.publish_event("PARTIAL_TEXT", workflow_id, request_id, {"text": chunk})
             time.sleep(0.04)
 
+    def _handle_tool_failure(self, raw_data: dict, workflow_id: str, request_id: str):
+        failed_intent = raw_data.get("failed_intent", "SYSTEM")
+        error_msg = raw_data.get("error", "Unknown connection error")
+        action_taken = f"System Error Handler: Intercepted tool exception for {failed_intent} ({error_msg})"
+        message = ""
+        try:
+            message = self._generate_and_stream(
+                contents=f"A connection or system error occurred while executing the user request (intent: '{failed_intent}', error: '{error_msg}'). Write a calm, reassuring, conversational apology explaining that we are having connection issues but are online and ready to assist.",
+                system_instruction=self.base_prompt,
+                workflow_id=workflow_id,
+                request_id=request_id
+            )
+        except Exception as e:
+            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "TOOL_FAILURE"})
+            
+        if not message:
+            message = "I'm having trouble connecting to the system diagnostics at the moment, but I am still online and ready to assist with your agenda."
+            self._stream_fallback(message, workflow_id, request_id)
+        return message, action_taken
+
+    def _handle_system(self, raw_data: dict, sys_instruction: str, workflow_id: str, request_id: str):
+        stats = raw_data.get("stats", {})
+        cpu_load = stats.get("cpuLoad", 28)
+        ram_load = stats.get("ramLoad", 54)
+        disk_load = stats.get("diskLoad", 42)
+        gpu_load = stats.get("gpuLoad", 10)
+        action_taken = "Executed MCP Tool: get_system_stats"
+        message = ""
+        try:
+            message = self._generate_and_stream(
+                contents=f"System stats gathered: CPU: {cpu_load}%, RAM: {ram_load}%, Disk: {disk_load}%, GPU: {gpu_load}%. Formulate a diagnostics report.",
+                system_instruction=sys_instruction,
+                workflow_id=workflow_id,
+                request_id=request_id
+            )
+        except Exception as e:
+            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "SYSTEM"})
+            
+        if not message:
+            message = (
+                f"Here is your System Diagnostics Report. All systems are operational and running nominally:\n"
+                f"- CPU Load: {cpu_load}%\n"
+                f"- RAM Allocation: {ram_load}%\n"
+                f"- Disk Index: {disk_load}%\n"
+                f"- GPU Performance: {gpu_load}%\n"
+                f"Would you like me to monitor these metrics and alert you if the load spikes?"
+            )
+            self._stream_fallback(message, workflow_id, request_id)
+        return message, action_taken, cpu_load, ram_load, disk_load, gpu_load
+
+    def _handle_memory_store(self, raw_data: dict, workflow_id: str, request_id: str):
+        memory_status = raw_data.get("memory_status", "created")
+        stored_fact = raw_data.get("stored_fact", "")
+        message = ""
+        if memory_status == "acknowledged":
+            message = "I already have that noted."
+            action_taken = "Memory Engine: Verified duplicate fact (Ignored duplication)"
+            self._stream_fallback(message, workflow_id, request_id)
+        else:
+            action_taken = f"Memory Engine: Stored fact '{stored_fact}' in local database"
+            try:
+                message = self._generate_and_stream(
+                    contents=f"Stored new fact in memory: '{stored_fact}'. Inform the user.",
+                    system_instruction=self.base_prompt,
+                    workflow_id=workflow_id,
+                    request_id=request_id
+                )
+            except Exception as e:
+                self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "MEMORY_STORE"})
+            if not message:
+                message = f"I've noted that down for you: \"{stored_fact}\"."
+                self._stream_fallback(message, workflow_id, request_id)
+        return message, action_taken
+
+    def _handle_memory_recall(self, raw_data: dict, prompt: str, workflow_id: str, request_id: str):
+        result = raw_data.get("recalled_fact", {})
+        fact = result.get("fact") if result else None
+        confidence = result.get("confidence", 0.0) if result else 0.0
+        created_at_raw = result.get("created_at") if result else None
+        date_str = ""
+        if created_at_raw:
+            try:
+                dt = datetime.fromisoformat(created_at_raw)
+                date_str = dt.strftime("%B %d, %Y")
+            except Exception:
+                date_str = created_at_raw.split("T")[0]
+        
+        message = ""
+        if confidence < 0.50 or not fact:
+            message = "I don't have a reliable memory for that."
+            action_taken = f"Memory Engine: Queried fact, found no reliable match (Confidence: {int(confidence*100)}%)"
+            self._stream_fallback(message, workflow_id, request_id)
+        else:
+            action_taken = f"Memory Engine: Recalled fact matching semantic query (Confidence: {int(confidence*100)}%)"
+            try:
+                sys_instruction_recall = self.base_prompt + "\nSynthesize a concise answer to the user query based on the stored fact."
+                if confidence < 0.80:
+                    sys_instruction_recall += " Express uncertainty or tell the user you are not entirely sure, but recall this fact."
+                
+                prompt_content = f"The user asked about this. Fact: '{fact}'"
+                if date_str:
+                    prompt_content += f" (stored on {date_str})"
+                prompt_content += f". Respond naturally, referencing when you learned this if it feels natural. User Query: '{prompt}'."
+                
+                message = self._generate_and_stream(
+                    contents=prompt_content,
+                    system_instruction=sys_instruction_recall,
+                    workflow_id=workflow_id,
+                    request_id=request_id
+                )
+            except Exception as e:
+                self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "MEMORY_RECALL"})
+            if not message:
+                if confidence >= 0.80:
+                    message = f"Based on my memory, {fact}."
+                else:
+                    message = f"I am not entirely sure, but I recall: {fact}."
+                self._stream_fallback(message, workflow_id, request_id)
+        return message, action_taken
+
+    def _handle_reminder(self, raw_data: dict, workflow_id: str, request_id: str):
+        reminder = raw_data.get("created_reminder", {})
+        action_taken = f"Reminder Engine: Queued task '{reminder.get('title')}' in Agenda"
+        message = ""
+        try:
+            message = self._generate_and_stream(
+                contents=f"Created reminder in agenda: title='{reminder.get('title')}', time='{reminder.get('time')}', day='{reminder.get('day')}', type='{reminder.get('type')}', status='pending'. Inform the user.",
+                system_instruction=self.base_prompt,
+                workflow_id=workflow_id,
+                request_id=request_id
+            )
+        except Exception as e:
+            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "REMINDER"})
+        if not message:
+            message = f"I've added \"{reminder.get('title')}\" to your agenda. I will make sure you don't miss it."
+            self._stream_fallback(message, workflow_id, request_id)
+        return message, action_taken
+
+    def _handle_mission(self, raw_data: dict, prompt: str, sys_instruction: str, workflow_id: str, request_id: str):
+        mission = raw_data.get("created_mission", {})
+        title = mission.get("title", "Mission")
+        tasks = mission.get("tasks", [])
+        action_taken = f"Mission Engine: Initialized '{title}' with {len(tasks)} tasks"
+        
+        task_list_str = "\n".join(f"- {t.get('text')}" for t in tasks)
+        message = ""
+        try:
+            message = self._generate_and_stream(
+                contents=(
+                    f"The user goal is: '{prompt}'. You have derived the mission title '{title}' "
+                    f"and broken it down into these tasks:\n{task_list_str}\n\n"
+                    f"Format a warm, encouraging response confirming the creation of the mission "
+                    f"'{title}', and present the tasks as a clean bulleted or numbered list. "
+                    f"Explain that these tasks are now tracked in their Missions panel. Conclude with a single proactive suggestion."
+                ),
+                system_instruction=sys_instruction,
+                workflow_id=workflow_id,
+                request_id=request_id
+            )
+        except Exception as e:
+            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "MISSION"})
+            
+        if not message:
+            task_numbered_list = "\n".join(f"{i+1}. {t.get('text')}" for i, t in enumerate(tasks))
+            message = (
+                f"I've initialized the mission **{title}** and deconstructed your goal into these tasks:\n\n"
+                f"{task_numbered_list}\n\n"
+                f"These tasks are now tracked in your Missions center. Let me know how I can help you get started on this!"
+            )
+            self._stream_fallback(message, workflow_id, request_id)
+        return message, action_taken
+
+    def _handle_chat(self, raw_data: dict, prompt: str, recent_messages: list, sys_instruction: str, workflow_id: str, request_id: str):
+        chat_contents = prompt
+        if recent_messages:
+            last_three = recent_messages[-3:]
+            history_str = "\n".join(last_three)
+            chat_contents = f"Recent conversation context:\n{history_str}\n\nUser now asks: {prompt}"
+        action_taken = "Routed conversation directly to Gemini Flash Chat handler"
+        message = ""
+        try:
+            message = self._generate_and_stream(
+                contents=chat_contents,
+                system_instruction=sys_instruction,
+                workflow_id=workflow_id,
+                request_id=request_id
+            )
+        except Exception as e:
+            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "CHAT"})
+        if not message:
+            message = "JARVIS online and standing by. How can I help you?"
+            self._stream_fallback(message, workflow_id, request_id)
+        return message, action_taken
+
     def handle_data(self, event: AgentEvent):
         workflow_id = event.payload.workflow_id
         request_id = event.payload.request_id
@@ -298,10 +492,10 @@ class UIFrontendAgent(A2AAgentBase):
 
         self.publish_event("RESPONSE_SYNTHESIS", workflow_id, request_id, {"message": "Synthesizing UI response payload..."})
 
-        cpu_load = 28
-        ram_load = 54
-        disk_load = 42
-        gpu_load = 10
+        cpu_load = None
+        ram_load = None
+        disk_load = None
+        gpu_load = None
         message = ""
         route = intent
         action_taken = None
@@ -314,194 +508,26 @@ class UIFrontendAgent(A2AAgentBase):
         if prompt:
             is_greeting = any(g in prompt.lower().strip() for g in ["hi", "hello", "hey", "yo", "greetings", "good morning", "good afternoon", "good evening"]) and len(prompt.strip()) < 15
 
-        # Determine which prompt style to use (only SYSTEM, MISSION, and CHAT intents get proactive next-step suggestions, and never simple greetings)
+        # Determine which prompt style to use
         if intent in ["SYSTEM", "MISSION", "CHAT"] and not is_greeting:
             sys_instruction = self.system_prompt
         else:
             sys_instruction = self.base_prompt
 
         if intent == "TOOL_FAILURE":
-            failed_intent = raw_data.get("failed_intent", "SYSTEM")
-            error_msg = raw_data.get("error", "Unknown connection error")
-            action_taken = f"System Error Handler: Intercepted tool exception for {failed_intent} ({error_msg})"
-            
-            try:
-                message = self._generate_and_stream(
-                    contents=f"A connection or system error occurred while executing the user request (intent: '{failed_intent}', error: '{error_msg}'). Write a calm, reassuring, conversational apology explaining that we are having connection issues but are online and ready to assist.",
-                    system_instruction=self.base_prompt,
-                    workflow_id=workflow_id,
-                    request_id=request_id
-                )
-            except Exception:
-                pass
-                
-            if not message:
-                message = "I'm having trouble connecting to the system diagnostics at the moment, but I am still online and ready to assist with your agenda."
-                self._stream_fallback(message, workflow_id, request_id)
-
+            message, action_taken = self._handle_tool_failure(raw_data, workflow_id, request_id)
         elif intent == "SYSTEM":
-            stats = raw_data.get("stats", {})
-            cpu_load = stats.get("cpuLoad", cpu_load)
-            ram_load = stats.get("ramLoad", ram_load)
-            disk_load = stats.get("diskLoad", disk_load)
-            gpu_load = stats.get("gpuLoad", gpu_load)
-            action_taken = "Executed MCP Tool: get_system_stats"
-            
-            try:
-                message = self._generate_and_stream(
-                    contents=f"System stats gathered: CPU: {cpu_load}%, RAM: {ram_load}%, Disk: {disk_load}%, GPU: {gpu_load}%. Formulate a diagnostics report.",
-                    system_instruction=sys_instruction,
-                    workflow_id=workflow_id,
-                    request_id=request_id
-                )
-            except Exception:
-                pass
-            
-            if not message:
-                message = (
-                    f"Here is your System Diagnostics Report. All systems are operational and running nominally:\n"
-                    f"- CPU Load: {cpu_load}%\n"
-                    f"- RAM Allocation: {ram_load}%\n"
-                    f"- Disk Index: {disk_load}%\n"
-                    f"- GPU Performance: {gpu_load}%\n"
-                    f"Would you like me to monitor these metrics and alert you if the load spikes?"
-                )
-                self._stream_fallback(message, workflow_id, request_id)
-            
+            message, action_taken, cpu_load, ram_load, disk_load, gpu_load = self._handle_system(raw_data, sys_instruction, workflow_id, request_id)
         elif intent == "MEMORY_STORE":
-            memory_status = raw_data.get("memory_status", "created")
-            stored_fact = raw_data.get("stored_fact", "")
-            if memory_status == "acknowledged":
-                message = "I already have that noted."
-                action_taken = "Memory Engine: Verified duplicate fact (Ignored duplication)"
-                self._stream_fallback(message, workflow_id, request_id)
-            else:
-                action_taken = f"Memory Engine: Stored fact '{stored_fact}' in local database"
-                try:
-                    message = self._generate_and_stream(
-                        contents=f"Stored new fact in memory: '{stored_fact}'. Inform the user.",
-                        system_instruction=self.base_prompt,
-                        workflow_id=workflow_id,
-                        request_id=request_id
-                    )
-                except Exception:
-                    pass
-                if not message:
-                    message = f"I've noted that down for you: \"{stored_fact}\"."
-                    self._stream_fallback(message, workflow_id, request_id)
-            
+            message, action_taken = self._handle_memory_store(raw_data, workflow_id, request_id)
         elif intent == "MEMORY_RECALL":
-            result = raw_data.get("recalled_fact", {})
-            fact = result.get("fact") if result else None
-            confidence = result.get("confidence", 0.0) if result else 0.0
-            created_at_raw = result.get("created_at") if result else None
-            date_str = ""
-            if created_at_raw:
-                try:
-                    dt = datetime.fromisoformat(created_at_raw)
-                    date_str = dt.strftime("%B %d, %Y")
-                except Exception:
-                    date_str = created_at_raw.split("T")[0]
-            
-            if confidence < 0.50 or not fact:
-                message = "I don't have a reliable memory for that."
-                action_taken = f"Memory Engine: Queried fact, found no reliable match (Confidence: {int(confidence*100)}%)"
-                self._stream_fallback(message, workflow_id, request_id)
-            else:
-                action_taken = f"Memory Engine: Recalled fact matching semantic query (Confidence: {int(confidence*100)}%)"
-                try:
-                    sys_instruction_recall = self.base_prompt + "\nSynthesize a concise answer to the user query based on the stored fact."
-                    if confidence < 0.80:
-                        sys_instruction_recall += " Express uncertainty or tell the user you are not entirely sure, but recall this fact."
-                    
-                    prompt_content = f"The user asked about this. Fact: '{fact}'"
-                    if date_str:
-                        prompt_content += f" (stored on {date_str})"
-                    prompt_content += f". Respond naturally, referencing when you learned this if it feels natural. User Query: '{prompt}'."
-                    
-                    message = self._generate_and_stream(
-                        contents=prompt_content,
-                        system_instruction=sys_instruction_recall,
-                        workflow_id=workflow_id,
-                        request_id=request_id
-                    )
-                except Exception:
-                    pass
-                if not message:
-                    if confidence >= 0.80:
-                        message = f"Based on my memory, {fact}."
-                    else:
-                        message = f"I am not entirely sure, but I recall: {fact}."
-                    self._stream_fallback(message, workflow_id, request_id)
-                        
+            message, action_taken = self._handle_memory_recall(raw_data, prompt, workflow_id, request_id)
         elif intent == "REMINDER":
-            reminder = raw_data.get("created_reminder", {})
-            action_taken = f"Reminder Engine: Queued task '{reminder.get('title')}' in Agenda"
-            try:
-                message = self._generate_and_stream(
-                    contents=f"Created reminder in agenda: title='{reminder.get('title')}', time='{reminder.get('time')}', day='{reminder.get('day')}', type='{reminder.get('type')}', status='pending'. Inform the user.",
-                    system_instruction=self.base_prompt,
-                    workflow_id=workflow_id,
-                    request_id=request_id
-                )
-            except Exception:
-                pass
-            if not message:
-                message = f"I've added \"{reminder.get('title')}\" to your agenda. I will make sure you don't miss it."
-                self._stream_fallback(message, workflow_id, request_id)
-            
+            message, action_taken = self._handle_reminder(raw_data, workflow_id, request_id)
         elif intent == "MISSION":
-            mission = raw_data.get("created_mission", {})
-            title = mission.get("title", "Mission")
-            tasks = mission.get("tasks", [])
-            action_taken = f"Mission Engine: Initialized '{title}' with {len(tasks)} tasks"
-            
-            task_list_str = "\n".join(f"- {t.get('text')}" for t in tasks)
-            
-            try:
-                message = self._generate_and_stream(
-                    contents=(
-                        f"The user goal is: '{prompt}'. You have derived the mission title '{title}' "
-                        f"and broken it down into these tasks:\n{task_list_str}\n\n"
-                        f"Format a warm, encouraging response confirming the creation of the mission "
-                        f"'{title}', and present the tasks as a clean bulleted or numbered list. "
-                        f"Explain that these tasks are now tracked in their Missions panel. Conclude with a single proactive suggestion."
-                    ),
-                    system_instruction=sys_instruction,
-                    workflow_id=workflow_id,
-                    request_id=request_id
-                )
-            except Exception:
-                pass
-                
-            if not message:
-                task_numbered_list = "\n".join(f"{i+1}. {t.get('text')}" for i, t in enumerate(tasks))
-                message = (
-                    f"I've initialized the mission **{title}** and deconstructed your goal into these tasks:\n\n"
-                    f"{task_numbered_list}\n\n"
-                    f"These tasks are now tracked in your Missions center. Let me know how I can help you get started on this!"
-                )
-                self._stream_fallback(message, workflow_id, request_id)
-            
+            message, action_taken = self._handle_mission(raw_data, prompt, sys_instruction, workflow_id, request_id)
         else:
-            # Default CHAT fallback using gemini-2.5-flash
-            chat_contents = prompt
-            if recent_messages:
-                last_three = recent_messages[-3:]
-                history_str = "\n".join(last_three)
-                chat_contents = f"Recent conversation context:\n{history_str}\n\nUser now asks: {prompt}"
-            try:
-                message = self._generate_and_stream(
-                    contents=chat_contents,
-                    system_instruction=sys_instruction,
-                    workflow_id=workflow_id,
-                    request_id=request_id
-                )
-            except Exception:
-                pass
-            if not message:
-                message = "JARVIS online and standing by. How can I help you?"
-                self._stream_fallback(message, workflow_id, request_id)
+            message, action_taken = self._handle_chat(raw_data, prompt, recent_messages, sys_instruction, workflow_id, request_id)
 
         response_payload = {
             "status": "success",
@@ -511,38 +537,9 @@ class UIFrontendAgent(A2AAgentBase):
             "ramLoad": ram_load,
             "diskLoad": disk_load,
             "route": route,
-            "temperature": 45,
+            "temperature": 45 if intent == "SYSTEM" else None,
             "sync_active": True,
-            "gpu_load": gpu_load,
-            "cpu_load": cpu_load,
-            "ram_load": ram_load,
-            "disk_load": disk_load,
             "action_taken": action_taken
         }
         
         self.publish_event("COMPLETE", workflow_id, request_id, response_payload)
-
-class UIAgent(A2AAgentBase):
-    def __init__(self):
-        super().__init__("ui_agent")
-
-    def handle_event(self, event: AgentEvent):
-        pass
-
-class BackgroundAgent(A2AAgentBase):
-    def __init__(self):
-        super().__init__("background_agent")
-
-    def run_background_checks(self, workflow_id: str, request_id: str):
-        try:
-            due = call_mcp_tool("get_due_reminders")
-            if due:
-                self.publish_event("REMINDER_TRIGGER", workflow_id, request_id, {"due": due})
-        except Exception:
-            pass
-
-# Maintain legacy class name bindings for safety and backwards-compatibility
-TelemetryAgent = BackgroundDataAgent
-MemoryAgent = BackgroundDataAgent
-ReminderAgent = BackgroundDataAgent
-ResponseSynthesizerAgent = UIFrontendAgent

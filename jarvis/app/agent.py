@@ -12,8 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import datetime
-from zoneinfo import ZoneInfo
 import os
 import google.auth
 
@@ -26,7 +24,6 @@ from google.genai import types
 from google.adk.utils.content_utils import extract_text_from_content
 from google.genai import Client
 
-from tools.telemetry_server import get_system_stats
 from app.memory_store import add_fact, recall_facts
 from app.reminder_parser import parse_reminder
 from app.reminder_store import add_reminder
@@ -62,7 +59,7 @@ def orchestrator_node(ctx, node_input) -> Event:
         client = Client()
         response = client.models.generate_content(
             model="gemini-2.5-flash",
-            contents=text,
+            contents=f"User message to classify: '''{text}'''",
             config=types.GenerateContentConfig(
                 system_instruction=(
                     "Classify the following user input into exactly one of: "
@@ -137,20 +134,22 @@ def background_data_node(ctx, node_input) -> str:
             captured_data["event"] = event
             
     global_event_bus.subscribe("BACKGROUND_DATA_COMPLETE", on_bg_complete)
-    
-    # Create the INTENT_DETECTED event
-    event = AgentEvent(
-        event_type="INTENT_DETECTED",
-        sender="orchestrator",
-        payload=EventPayload(
-            request_id=request_id,
-            workflow_id=workflow_id,
-            data={"intent": route, "prompt": prompt}
+    try:
+        # Create the INTENT_DETECTED event
+        event = AgentEvent(
+            event_type="INTENT_DETECTED",
+            sender="orchestrator",
+            payload=EventPayload(
+                request_id=request_id,
+                workflow_id=workflow_id,
+                data={"intent": route, "prompt": prompt}
+            )
         )
-    )
-    
-    # Run the background agent by handling the event
-    bg_agent.handle_intent(event)
+        
+        # Run the background agent by handling the event
+        bg_agent.handle_intent(event)
+    finally:
+        global_event_bus.unsubscribe("BACKGROUND_DATA_COMPLETE", on_bg_complete)
     
     # Retrieve the raw data from the captured event and store in ctx.state
     bg_complete_event = captured_data.get("event")
@@ -206,29 +205,31 @@ def ui_frontend_node(ctx, node_input) -> str:
             captured_payload["data"] = event.payload.data
             
     global_event_bus.subscribe("COMPLETE", on_complete)
-    
-    # Reconstruct the BACKGROUND_DATA_COMPLETE event
-    raw_data = ctx.state.get("raw_data", {})
-    if isinstance(raw_data, dict):
-        raw_data = raw_data.copy()
-        raw_data["recent_messages"] = ctx.state.get("recent_messages", [])
-        
-    bg_complete_event = AgentEvent(
-        event_type="BACKGROUND_DATA_COMPLETE",
-        sender="Background_Data_Agent",
-        payload=EventPayload(
-            request_id=request_id,
-            workflow_id=workflow_id,
-            data={
-                "intent": route,
-                "prompt": prompt,
-                "raw_data": raw_data
-            }
+    try:
+        # Reconstruct the BACKGROUND_DATA_COMPLETE event
+        raw_data = ctx.state.get("raw_data", {})
+        if isinstance(raw_data, dict):
+            raw_data = raw_data.copy()
+            raw_data["recent_messages"] = ctx.state.get("recent_messages", [])
+            
+        bg_complete_event = AgentEvent(
+            event_type="BACKGROUND_DATA_COMPLETE",
+            sender="Background_Data_Agent",
+            payload=EventPayload(
+                request_id=request_id,
+                workflow_id=workflow_id,
+                data={
+                    "intent": route,
+                    "prompt": prompt,
+                    "raw_data": raw_data
+                }
+            )
         )
-    )
-    
-    # Run the UI Frontend agent
-    ui_agent.handle_data(bg_complete_event)
+        
+        # Run the UI Frontend agent
+        ui_agent.handle_data(bg_complete_event)
+    finally:
+        global_event_bus.unsubscribe("COMPLETE", on_complete)
     
     # Extract the synthesized message from the COMPLETE event payload
     complete_data = captured_payload.get("data", {})

@@ -309,14 +309,13 @@ async def chat_stream_endpoint(request: JarvisRequest):
                 
             # Spawn A2A Agents
             from app.a2a_agents import (
-                OrchestratorAgent, BackgroundDataAgent, UIFrontendAgent, BackgroundAgent
+                OrchestratorAgent, BackgroundDataAgent, UIFrontendAgent
             )
             
             orch = OrchestratorAgent()
             bg_data_agent = BackgroundDataAgent()
             ui_frontend_agent = UIFrontendAgent()
             ui_frontend_agent.recent_messages = request.recent_messages
-            bg_agent = BackgroundAgent()
             
             # Wire events with Fast Path bypass for CHAT
             def handle_intent_routing(event):
@@ -376,9 +375,6 @@ async def chat_stream_endpoint(request: JarvisRequest):
                     # Yield execution duration padding for A2A processing
                     await asyncio.sleep(0.6)
                     
-                    # Background triggers
-                    bg_agent.run_background_checks(workflow_id, request_id)
-                    
                 except Exception as e:
                     err_payload = {
                         "status": "error",
@@ -426,6 +422,20 @@ async def chat_stream_endpoint(request: JarvisRequest):
                     
         finally:
             active_sessions.discard(key)
+            # Unsubscribe all registered callbacks to prevent memory leaks
+            for et in event_types:
+                try:
+                    global_event_bus.unsubscribe(et, on_bus_event)
+                except Exception:
+                    pass
+            try:
+                global_event_bus.unsubscribe("INTENT_DETECTED", handle_intent_routing)
+            except Exception:
+                pass
+            try:
+                global_event_bus.unsubscribe("BACKGROUND_DATA_COMPLETE", ui_frontend_agent.handle_data)
+            except Exception:
+                pass
                 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
