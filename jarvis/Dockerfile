@@ -23,6 +23,9 @@ RUN uv pip compile pyproject.toml -o requirements.txt && \
 # Copy the rest of the application
 COPY . .
 
+RUN useradd -u 8888 appuser && chown -R appuser:appuser /workspace
+USER appuser
+
 # Expose bridge port
 EXPOSE 8001
 

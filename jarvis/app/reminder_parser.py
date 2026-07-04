@@ -129,7 +129,7 @@ def parse_reminder(prompt: str) -> dict:
         )
         response = client.models.generate_content(
             model="gemini-2.5-flash",
-            contents=prompt,
+            contents=f"'''{prompt}'''",
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 response_mime_type="application/json"

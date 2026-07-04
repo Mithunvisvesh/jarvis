@@ -364,11 +364,11 @@ We audited the entire codebase to verify visual styling alignment, context-aware
 We established complete developer and contest instructions, and audited architecture sequences:
 
 ### 1. Unified Setup Instructions & Root README
-- **Root README** ([README.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/README.md)): Drafted a comprehensive, immersive document covering setup details, quick starts (for Windows shell batches and macOS/Linux bash scripts), environment secrets configuration, and Developer Mode guidelines.
+- **Root README** ([README.md](./README.md)): Drafted a comprehensive, immersive document covering setup details, quick starts (for Windows shell batches and macOS/Linux bash scripts), environment secrets configuration, and Developer Mode guidelines.
 - **Capability Status Matrix**: Integrated an honest status table mapping out 12 key agent system features (Pydantic buses, graph agents, MCP stdio channels, task checkers) with status indicators and details.
 
 ### 2. Architecture Specifications Audit
-- **Sequence Diagram Sync** ([ARCHITECTURE.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/ARCHITECTURE.md)): Modified the main multi-agent Sequence diagram to accurately reflect the sequential Event Bus interactions of `BackgroundDataAgent` and `UIFrontendAgent`, replacing outdated sub-agent labels.
+- **Sequence Diagram Sync** ([ARCHITECTURE.md](./ARCHITECTURE.md)): Modified the main multi-agent Sequence diagram to accurately reflect the sequential Event Bus interactions of `BackgroundDataAgent` and `UIFrontendAgent`, replacing outdated sub-agent labels.
 - **Verification**: Verified that Vite compiled cleanly and all test suites remain nominal.
 
 ---
@@ -378,13 +378,13 @@ We established complete developer and contest instructions, and audited architec
 We focused on resolving edge-case behaviors, visual stutters, network rate limits, and audio states:
 
 ### 1. Robust Speech Recognition & Control Safety
-- **Browser Capability State**: Added dynamic capability detection state `isSpeechSupported` in [ChatInterface.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/ChatInterface.jsx) to only show the `Mic` icon when SpeechRecognition is supported by the browser, otherwise displaying `MicOff`.
+- **Browser Capability State**: Added dynamic capability detection state `isSpeechSupported` in [ChatInterface.jsx](./frontend/src/components/ChatInterface.jsx) to only show the `Mic` icon when SpeechRecognition is supported by the browser, otherwise displaying `MicOff`.
 - **Exception Guards**: Wrapped recognition starts and stops in `try-catch` blocks to protect against unexpected DOMExceptions in active listening toggles.
-- **Pulsing Animation**: Defined keyframe animations for `.mic-listening` in [index.css](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/index.css) to supply organic visual breathing feedback when active.
+- **Pulsing Animation**: Defined keyframe animations for `.mic-listening` in [index.css](./frontend/src/index.css) to supply organic visual breathing feedback when active.
 
 ### 2. Stream ID Stability & Optimistic Updates
 - **Eliminating Animation Stutter**: Refactored the token streaming message keys using a React `useRef` to store a stable message ID for the incoming stream. This preserves the component key map on stream completion, preventing the slide-in animation from repeating.
-- **Optimistic Task Checking**: Updated `toggleMissionTask` in [JarvisContext.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/context/JarvisContext.jsx) to immediately toggle local mission checkbox states and recalculate progress bars optimistically. Added safety rollback functions that revert state to match the backend in case of database or connection failures.
+- **Optimistic Task Checking**: Updated `toggleMissionTask` in [JarvisContext.jsx](./frontend/src/context/JarvisContext.jsx) to immediately toggle local mission checkbox states and recalculate progress bars optimistically. Added safety rollback functions that revert state to match the backend in case of database or connection failures.
 
 ### 3. Verification & Validation
 - **Unit and Integration Tests**: Ran and confirmed that all 28 Python backend test suites passed (in 91.37s).
@@ -397,12 +397,12 @@ We focused on resolving edge-case behaviors, visual stutters, network rate limit
 We completed packaging, scripting, documentation updates, and deployment checks for final submission:
 
 ### 1. Finalizing Competition Artifacts
-- **Competition Writeup** ([competition_writeup.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/competition_writeup.md)): Extracted, polished, and copied the finalized writeup into the project root. It provides a structured summary of Overview, Architecture, Capabilities, Security, Evaluation, and Roadmap.
-- **Docker Setup Refactoring** ([Dockerfile](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/Dockerfile)): Removed process substitution `<(...)` from the dependency compile step, replacing it with a robust `requirements.txt` file generation pipeline to ensure compatibility with standard `/bin/sh` shell runtimes.
-- **Architecture Documentation Sync** ([ARCHITECTURE.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/ARCHITECTURE.md)): Added Section 5 detailing front-end rendering performance optimizations (stable stream keys, optimistic task checklist states, and microphone support checks).
+- **Competition Writeup** ([competition_writeup.md](./competition_writeup.md)): Extracted, polished, and copied the finalized writeup into the project root. It provides a structured summary of Overview, Architecture, Capabilities, Security, Evaluation, and Roadmap.
+- **Docker Setup Refactoring** ([Dockerfile](./Dockerfile)): Removed process substitution `<(...)` from the dependency compile step, replacing it with a robust `requirements.txt` file generation pipeline to ensure compatibility with standard `/bin/sh` shell runtimes.
+- **Architecture Documentation Sync** ([ARCHITECTURE.md](./ARCHITECTURE.md)): Added Section 5 detailing front-end rendering performance optimizations (stable stream keys, optimistic task checklist states, and microphone support checks).
 
 ### 2. Scripting & Developer Support
-- **Startup Script Sync**: Updated both [start_jarvis.sh](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/start_jarvis.sh) and [start_jarvis.bat](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/start_jarvis.bat) print statements to guide developers to the Settings/SYSTEM view for Developer Mode rather than referencing the decommissioned header button.
+- **Startup Script Sync**: Updated both [start_jarvis.sh](./start_jarvis.sh) and [start_jarvis.bat](./start_jarvis.bat) print statements to guide developers to the Settings/SYSTEM view for Developer Mode rather than referencing the decommissioned header button.
 - **Vite Compilation**: Re-ran Vite compiler inside the frontend. Build completed cleanly in 457ms.
 
 ---
@@ -415,7 +415,7 @@ We performed database isolation, UX cleanup, performance optimization, and Setti
 - **WIPE MEMORIES Connection**: Added `/api/db/clear` endpoint in `server.py` and `wipeDatabase` context action in `JarvisContext.jsx` to perform a real disk-level database wipe. Connected the "WIPE MEMORIES" button in Settings to this new database clear action instead of resetting ADK session states.
 
 ### 2. SettingsView React Sub-Component Extraction
-- Extracted [SettingsView.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/SettingsView.jsx) sections into discrete, readable, and reusable sub-components for improved maintainability:
+- Extracted [SettingsView.jsx](./frontend/src/components/SettingsView.jsx) sections into discrete, readable, and reusable sub-components for improved maintainability:
   - `IdentityMatrixSection`
   - `DeveloperModeSection`
   - `SessionManagementSection`
@@ -423,21 +423,21 @@ We performed database isolation, UX cleanup, performance optimization, and Setti
   - `SystemBuildInfoSection`
 
 ### 3. Sidebar Polish, CSS Token Migration & UX Polish
-- **Clean Label Bindings**: Replaced the ternary conditional for labels with `{item.label}` in [Sidebar.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/Sidebar.jsx).
+- **Clean Label Bindings**: Replaced the ternary conditional for labels with `{item.label}` in [Sidebar.jsx](./frontend/src/components/Sidebar.jsx).
 - **Hover Transitions**: Specific `transition: 'color 0.15s ease, background-color 0.15s ease'` rules added for smoother responsiveness.
-- **CSS Token Migration**: Swapped inline styling values in [Sidebar.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/Sidebar.jsx) to leverage spacing and border-radius tokens (`--space-*` and `--radius-*`).
-- **2-Stage Dismissal UX**: Replaced immediate mission dismissal in [MissionsView.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/MissionsView.jsx) with a confirmation timeout button.
-- **Quick Prompts Badges**: Added category badges in [ChatInterface.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/ChatInterface.jsx) using the `label` field of the `quickPrompts` array.
-- **Concise Mission Titles**: Optimized `derive_mission_title` in [memory_store.py](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/app/memory_store.py) to limit derived title lengths to 4 words followed by an ellipsis.
-- **Progress Calibration**: Added `'Idle': 100` and updated the fallback to 100% in [ChatInterface.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/ChatInterface.jsx) to prevent the bar from dropping to 50% upon response completion.
-- **Competition Writeup Sync**: Polished the lead sentence of [competition_writeup.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/competition_writeup.md) to place ADK 2.0 and MCP front and center.
+- **CSS Token Migration**: Swapped inline styling values in [Sidebar.jsx](./frontend/src/components/Sidebar.jsx) to leverage spacing and border-radius tokens (`--space-*` and `--radius-*`).
+- **2-Stage Dismissal UX**: Replaced immediate mission dismissal in [MissionsView.jsx](./frontend/src/components/MissionsView.jsx) with a confirmation timeout button.
+- **Quick Prompts Badges**: Added category badges in [ChatInterface.jsx](./frontend/src/components/ChatInterface.jsx) using the `label` field of the `quickPrompts` array.
+- **Concise Mission Titles**: Optimized `derive_mission_title` in [memory_store.py](./app/memory_store.py) to limit derived title lengths to 4 words followed by an ellipsis.
+- **Progress Calibration**: Added `'Idle': 100` and updated the fallback to 100% in [ChatInterface.jsx](./frontend/src/components/ChatInterface.jsx) to prevent the bar from dropping to 50% upon response completion.
+- **Competition Writeup Sync**: Polished the lead sentence of [competition_writeup.md](./competition_writeup.md) to place ADK 2.0 and MCP front and center.
 ## 🛠️ Day 10: Demo Mode, TTS Speech Synthesis, and Live Integrations
 
 We completed the Day 10 deliverables, resolving bug cases, introducing browser-native speech synthesis, and converting passive placeholder stubs into interactive modules:
 
 ### 1. Task 10.1 — Demo Mode System
-- **Backend Data Constructor**: Created [demo_data.py](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/app/demo_data.py) to write a complete mock context (6 facts, 1 mission with 8 sub-tasks, and 3 reminders) to the localized JSON databases.
-- **FastAPI Route**: Added `/api/demo/load` endpoint with robust exception logging in [server.py](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/server.py).
+- **Backend Data Constructor**: Created [demo_data.py](./app/demo_data.py) to write a complete mock context (6 facts, 1 mission with 8 sub-tasks, and 3 reminders) to the localized JSON databases.
+- **FastAPI Route**: Added `/api/demo/load` endpoint with robust exception logging in [server.py](./server.py).
 ---
 
 ## 🛠️ Day 8: Graceful Degradation & Error Handling
@@ -559,11 +559,11 @@ We audited the entire codebase to verify visual styling alignment, context-aware
 We established complete developer and contest instructions, and audited architecture sequences:
 
 ### 1. Unified Setup Instructions & Root README
-- **Root README** ([README.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/README.md)): Drafted a comprehensive, immersive document covering setup details, quick starts (for Windows shell batches and macOS/Linux bash scripts), environment secrets configuration, and Developer Mode guidelines.
+- **Root README** ([README.md](./README.md)): Drafted a comprehensive, immersive document covering setup details, quick starts (for Windows shell batches and macOS/Linux bash scripts), environment secrets configuration, and Developer Mode guidelines.
 - **Capability Status Matrix**: Integrated an honest status table mapping out 12 key agent system features (Pydantic buses, graph agents, MCP stdio channels, task checkers) with status indicators and details.
 
 ### 2. Architecture Specifications Audit
-- **Sequence Diagram Sync** ([ARCHITECTURE.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/ARCHITECTURE.md)): Modified the main multi-agent Sequence diagram to accurately reflect the sequential Event Bus interactions of `BackgroundDataAgent` and `UIFrontendAgent`, replacing outdated sub-agent labels.
+- **Sequence Diagram Sync** ([ARCHITECTURE.md](./ARCHITECTURE.md)): Modified the main multi-agent Sequence diagram to accurately reflect the sequential Event Bus interactions of `BackgroundDataAgent` and `UIFrontendAgent`, replacing outdated sub-agent labels.
 - **Verification**: Verified that Vite compiled cleanly and all test suites remain nominal.
 
 ---
@@ -573,13 +573,13 @@ We established complete developer and contest instructions, and audited architec
 We focused on resolving edge-case behaviors, visual stutters, network rate limits, and audio states:
 
 ### 1. Robust Speech Recognition & Control Safety
-- **Browser Capability State**: Added dynamic capability detection state `isSpeechSupported` in [ChatInterface.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/ChatInterface.jsx) to only show the `Mic` icon when SpeechRecognition is supported by the browser, otherwise displaying `MicOff`.
+- **Browser Capability State**: Added dynamic capability detection state `isSpeechSupported` in [ChatInterface.jsx](./frontend/src/components/ChatInterface.jsx) to only show the `Mic` icon when SpeechRecognition is supported by the browser, otherwise displaying `MicOff`.
 - **Exception Guards**: Wrapped recognition starts and stops in `try-catch` blocks to protect against unexpected DOMExceptions in active listening toggles.
-- **Pulsing Animation**: Defined keyframe animations for `.mic-listening` in [index.css](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/index.css) to supply organic visual breathing feedback when active.
+- **Pulsing Animation**: Defined keyframe animations for `.mic-listening` in [index.css](./frontend/src/index.css) to supply organic visual breathing feedback when active.
 
 ### 2. Stream ID Stability & Optimistic Updates
 - **Eliminating Animation Stutter**: Refactored the token streaming message keys using a React `useRef` to store a stable message ID for the incoming stream. This preserves the component key map on stream completion, preventing the slide-in animation from repeating.
-- **Optimistic Task Checking**: Updated `toggleMissionTask` in [JarvisContext.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/context/JarvisContext.jsx) to immediately toggle local mission checkbox states and recalculate progress bars optimistically. Added safety rollback functions that revert state to match the backend in case of database or connection failures.
+- **Optimistic Task Checking**: Updated `toggleMissionTask` in [JarvisContext.jsx](./frontend/src/context/JarvisContext.jsx) to immediately toggle local mission checkbox states and recalculate progress bars optimistically. Added safety rollback functions that revert state to match the backend in case of database or connection failures.
 
 ### 3. Verification & Validation
 - **Unit and Integration Tests**: Ran and confirmed that all 28 Python backend test suites passed (in 91.37s).
@@ -592,12 +592,12 @@ We focused on resolving edge-case behaviors, visual stutters, network rate limit
 We completed packaging, scripting, documentation updates, and deployment checks for final submission:
 
 ### 1. Finalizing Competition Artifacts
-- **Competition Writeup** ([competition_writeup.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/competition_writeup.md)): Extracted, polished, and copied the finalized writeup into the project root. It provides a structured summary of Overview, Architecture, Capabilities, Security, Evaluation, and Roadmap.
-- **Docker Setup Refactoring** ([Dockerfile](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/Dockerfile)): Removed process substitution `<(...)` from the dependency compile step, replacing it with a robust `requirements.txt` file generation pipeline to ensure compatibility with standard `/bin/sh` shell runtimes.
-- **Architecture Documentation Sync** ([ARCHITECTURE.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/ARCHITECTURE.md)): Added Section 5 detailing front-end rendering performance optimizations (stable stream keys, optimistic task checklist states, and microphone support checks).
+- **Competition Writeup** ([competition_writeup.md](./competition_writeup.md)): Extracted, polished, and copied the finalized writeup into the project root. It provides a structured summary of Overview, Architecture, Capabilities, Security, Evaluation, and Roadmap.
+- **Docker Setup Refactoring** ([Dockerfile](./Dockerfile)): Removed process substitution `<(...)` from the dependency compile step, replacing it with a robust `requirements.txt` file generation pipeline to ensure compatibility with standard `/bin/sh` shell runtimes.
+- **Architecture Documentation Sync** ([ARCHITECTURE.md](./ARCHITECTURE.md)): Added Section 5 detailing front-end rendering performance optimizations (stable stream keys, optimistic task checklist states, and microphone support checks).
 
 ### 2. Scripting & Developer Support
-- **Startup Script Sync**: Updated both [start_jarvis.sh](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/start_jarvis.sh) and [start_jarvis.bat](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/start_jarvis.bat) print statements to guide developers to the Settings/SYSTEM view for Developer Mode rather than referencing the decommissioned header button.
+- **Startup Script Sync**: Updated both [start_jarvis.sh](./start_jarvis.sh) and [start_jarvis.bat](./start_jarvis.bat) print statements to guide developers to the Settings/SYSTEM view for Developer Mode rather than referencing the decommissioned header button.
 - **Vite Compilation**: Re-ran Vite compiler inside the frontend. Build completed cleanly in 457ms.
 
 ---
@@ -610,7 +610,7 @@ We performed database isolation, UX cleanup, performance optimization, and Setti
 - **WIPE MEMORIES Connection**: Added `/api/db/clear` endpoint in `server.py` and `wipeDatabase` context action in `JarvisContext.jsx` to perform a real disk-level database wipe. Connected the "WIPE MEMORIES" button in Settings to this new database clear action instead of resetting ADK session states.
 
 ### 2. SettingsView React Sub-Component Extraction
-- Extracted [SettingsView.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/SettingsView.jsx) sections into discrete, readable, and reusable sub-components for improved maintainability:
+- Extracted [SettingsView.jsx](./frontend/src/components/SettingsView.jsx) sections into discrete, readable, and reusable sub-components for improved maintainability:
   - `IdentityMatrixSection`
   - `DeveloperModeSection`
   - `SessionManagementSection`
@@ -618,31 +618,31 @@ We performed database isolation, UX cleanup, performance optimization, and Setti
   - `SystemBuildInfoSection`
 
 ### 3. Sidebar Polish, CSS Token Migration & UX Polish
-- **Clean Label Bindings**: Replaced the ternary conditional for labels with `{item.label}` in [Sidebar.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/Sidebar.jsx).
+- **Clean Label Bindings**: Replaced the ternary conditional for labels with `{item.label}` in [Sidebar.jsx](./frontend/src/components/Sidebar.jsx).
 - **Hover Transitions**: Specific `transition: 'color 0.15s ease, background-color 0.15s ease'` rules added for smoother responsiveness.
-- **CSS Token Migration**: Swapped inline styling values in [Sidebar.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/Sidebar.jsx) to leverage spacing and border-radius tokens (`--space-*` and `--radius-*`).
-- **2-Stage Dismissal UX**: Replaced immediate mission dismissal in [MissionsView.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/MissionsView.jsx) with a confirmation timeout button.
-- **Quick Prompts Badges**: Added category badges in [ChatInterface.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/ChatInterface.jsx) using the `label` field of the `quickPrompts` array.
-- **Concise Mission Titles**: Optimized `derive_mission_title` in [memory_store.py](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/app/memory_store.py) to limit derived title lengths to 4 words followed by an ellipsis.
-- **Progress Calibration**: Added `'Idle': 100` and updated the fallback to 100% in [ChatInterface.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/ChatInterface.jsx) to prevent the bar from dropping to 50% upon response completion.
-- **Competition Writeup Sync**: Polished the lead sentence of [competition_writeup.md](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/competition_writeup.md) to place ADK 2.0 and MCP front and center.
+- **CSS Token Migration**: Swapped inline styling values in [Sidebar.jsx](./frontend/src/components/Sidebar.jsx) to leverage spacing and border-radius tokens (`--space-*` and `--radius-*`).
+- **2-Stage Dismissal UX**: Replaced immediate mission dismissal in [MissionsView.jsx](./frontend/src/components/MissionsView.jsx) with a confirmation timeout button.
+- **Quick Prompts Badges**: Added category badges in [ChatInterface.jsx](./frontend/src/components/ChatInterface.jsx) using the `label` field of the `quickPrompts` array.
+- **Concise Mission Titles**: Optimized `derive_mission_title` in [memory_store.py](./app/memory_store.py) to limit derived title lengths to 4 words followed by an ellipsis.
+- **Progress Calibration**: Added `'Idle': 100` and updated the fallback to 100% in [ChatInterface.jsx](./frontend/src/components/ChatInterface.jsx) to prevent the bar from dropping to 50% upon response completion.
+- **Competition Writeup Sync**: Polished the lead sentence of [competition_writeup.md](./competition_writeup.md) to place ADK 2.0 and MCP front and center.
 ## 🛠️ Day 10: Demo Mode, TTS Speech Synthesis, and Live Integrations
 
 We completed the Day 10 deliverables, resolving bug cases, introducing browser-native speech synthesis, and converting passive placeholder stubs into interactive modules:
 
 ### 1. Task 10.1 — Demo Mode System
-- **Backend Data Constructor**: Created [demo_data.py](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/app/demo_data.py) to write a complete mock context (6 facts, 1 mission with 8 sub-tasks, and 3 reminders) to the localized JSON databases.
-- **FastAPI Route**: Added `/api/demo/load` endpoint with robust exception logging in [server.py](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/server.py).
-- **React Action Hook**: Integrated the `loadDemoData` context handler in [JarvisContext.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/context/JarvisContext.jsx) to sync the state, fetch all new records, and post the update message to the system timeline event bus.
-- **Settings Button**: Added a "LOAD DEMO DATA" button inside `SessionManagementSection` of [SettingsView.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/SettingsView.jsx) with a 3-second auto-fading inline confirmation message.
+- **Backend Data Constructor**: Created [demo_data.py](./app/demo_data.py) to write a complete mock context (6 facts, 1 mission with 8 sub-tasks, and 3 reminders) to the localized JSON databases.
+- **FastAPI Route**: Added `/api/demo/load` endpoint with robust exception logging in [server.py](./server.py).
+- **React Action Hook**: Integrated the `loadDemoData` context handler in [JarvisContext.jsx](./frontend/src/context/JarvisContext.jsx) to sync the state, fetch all new records, and post the update message to the system timeline event bus.
+- **Settings Button**: Added a "LOAD DEMO DATA" button inside `SessionManagementSection` of [SettingsView.jsx](./frontend/src/components/SettingsView.jsx) with a 3-second auto-fading inline confirmation message.
 
 ### 2. Task 10.2 — Native TTS Speech Synthesis
 - **State Persistence**: Created a `ttsEnabled` state backed by `localStorage` ("`jarvis_tts_enabled`") and toggle switch inside the System Settings panel.
-- **Consistent Voice Cache**: Integrated a voice-cache listener (`onvoiceschanged`) in [JarvisContext.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/context/JarvisContext.jsx) to detect when browser system voices load asynchronously and preserve the chosen voice (Google/Samantha/Daniel) from the very first utterance.
-- **Chat Trigger**: Configured a `prevThinkingRef` in [ChatInterface.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/ChatInterface.jsx) to trigger TTS whenever `isThinking` transitions from `true` to `false` (finalizing response token stream).
+- **Consistent Voice Cache**: Integrated a voice-cache listener (`onvoiceschanged`) in [JarvisContext.jsx](./frontend/src/context/JarvisContext.jsx) to detect when browser system voices load asynchronously and preserve the chosen voice (Google/Samantha/Daniel) from the very first utterance.
+- **Chat Trigger**: Configured a `prevThinkingRef` in [ChatInterface.jsx](./frontend/src/components/ChatInterface.jsx) to trigger TTS whenever `isThinking` transitions from `true` to `false` (finalizing response token stream).
 
 ### 3. Task 10.3 — Interactive Integrations Matrix & Performance Refinement
-- **State Toggles & Honest Labels**: Connected the three placeholder tiles (GitHub, Notion, Google Calendar) inside [SettingsView.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/components/SettingsView.jsx) to interactive React states. To ensure absolute transparency for judges, active states are honestly labeled as `ENABLED (PLANNED)` / `UNAVAILABLE` rather than simulating false active connections.
+- **State Toggles & Honest Labels**: Connected the three placeholder tiles (GitHub, Notion, Google Calendar) inside [SettingsView.jsx](./frontend/src/components/SettingsView.jsx) to interactive React states. To ensure absolute transparency for judges, active states are honestly labeled as `ENABLED (PLANNED)` / `UNAVAILABLE` rather than simulating false active connections.
 - **Aesthetic Accent Borders**: Connecting an integration changes its visual state from muted `opacity: 0.5` with a dashed border to full `opacity: 1` with a solid, glowing border matching its thematic brand color (`--accent-cyan` for GitHub, `--accent-pink` for Notion, `--accent-green` for Google Calendar).
 - **A2A Event Bus Publishing**: Activating an integration logs a roadmap feature activation event (e.g. *"GitHub integration queued for v2. Roadmap feature activated."*) onto the event bus feed.
-- **Performance Optimization**: Wrapped the `speakText` API in `useCallback` inside [JarvisContext.jsx](file:///d:/mithun_files/Personal/5-Day%20AI%20Agents%20Intensive%20Vibe%20Coding%20Course%20With%20Google/Capstone%20Project/jarvis/frontend/src/context/JarvisContext.jsx) to preserve its reference across context updates, eliminating unnecessary re-renders.
+- **Performance Optimization**: Wrapped the `speakText` API in `useCallback` inside [JarvisContext.jsx](./frontend/src/context/JarvisContext.jsx) to preserve its reference across context updates, eliminating unnecessary re-renders.

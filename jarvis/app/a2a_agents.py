@@ -391,7 +391,7 @@ class UIFrontendAgent(A2AAgentBase):
                 prompt_content = f"The user asked about this. Fact: '{fact}'"
                 if date_str:
                     prompt_content += f" (stored on {date_str})"
-                prompt_content += f". Respond naturally, referencing when you learned this if it feels natural. User Query: '{prompt}'."
+                prompt_content += f". Respond naturally, referencing when you learned this if it feels natural. User Query: '''{prompt}'''."
                 
                 message = self._generate_and_stream(
                     contents=prompt_content,

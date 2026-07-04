@@ -1,13 +1,12 @@
 # JARVIS — Event-Driven AI Operating Companion
 
-
-JARVIS (Just A Rather Very Intelligent System) is a context-aware AI operating companion designed to streamline project delivery, memory management, and agenda coordination. Powered by **Google Agent Development Kit (ADK) 2.0** and **Gemini 2.5**, it hides complex multi-agent event choreographies behind a cinematic, responsive frontend.
+JARVIS (Just A Rather Very Intelligent System) is a context-aware, offline-first AI operating companion designed to keep developers in their flow state. Engineered with the **Google Agent Development Kit (ADK) 2.0** and the **Model Context Protocol (MCP)**, it manages episodic memory deduplication, goal-oriented project roadmaps, and scheduling agendas, hiding complex multi-agent event choreographies behind a cinematic, responsive developer interface.
 
 ---
 
 ## 🏗️ System Architecture
 
-JARVIS utilizes an event-driven Agent-to-Agent (A2A) mesh and standard Model Context Protocol (MCP) subprocesses:
+JARVIS implements a decoupled, event-driven Agent-to-Agent (A2A) mesh and standard Model Context Protocol (MCP) subprocesses:
 
 ```mermaid
 graph TD
@@ -40,11 +39,16 @@ graph TD
     G -->|Read/Write| H
 ```
 
+### Core Architecture Highlights
+1. **ADK 2.0 Graph Routing**: A three-node execution flow (`Orchestrator` $\rightarrow$ `BackgroundData` $\rightarrow$ `UIFrontend`) implemented via `@node` components. An LLM-based intent classifier selectively routes execution, featuring a **Fast Path Bypass** for direct conversational queries to optimize latency and token count.
+2. **Decoupled A2A Event Bus**: Asynchronous communication between the `BackgroundDataAgent` (tool polling, database updates) and the `UIFrontendAgent` (response synthesis) over a strongly-typed, thread-safe Pydantic event bus.
+3. **Subprocessed MCP Interface**: Exposes local system telemetry and database tools using an isolated JSON-RPC 2.0 stdio subprocess bridge, securing the main backend process.
+
 ---
 
 ## 🖼️ User Interface Preview
 
-*(Descriptive screenshot placeholders — to be uploaded manually)*
+JARVIS features a cinematic glassmorphism user interface designed for operator focus.
 
 #### 💬 1. Personalized Greeting & Chat Interface
 ![Personalized Greeting & Chat View](./jarvis/docs/images/dashboard_chat.png)
@@ -78,7 +82,7 @@ graph TD
 
 ## 🚀 Quick Start (Clean Machine)
 
-Follow these steps to launch JARVIS locally:
+Follow these steps to launch JARVIS locally. All project files, configuration scripts, and python environments are nested inside the inner `/jarvis/` subdirectory.
 
 ### Prerequisites
 - Python 3.11+
@@ -88,7 +92,7 @@ Follow these steps to launch JARVIS locally:
 1. Clone the repository and navigate to the project directory:
    ```bash
    git clone https://github.com/Mithunvisvesh/jarvis.git
-   cd jarvis
+   cd jarvis/jarvis
    ```
 2. Create and activate a Python virtual environment:
    ```bash
@@ -111,16 +115,14 @@ Follow these steps to launch JARVIS locally:
 
 ### 2. Running the Application
 #### Windows (Single Command)
-Run the bat script to launch the backend server and start the frontend client:
+Run the batch script to launch the backend server and start the frontend client:
 ```cmd
-cd jarvis
 start_jarvis.bat
 ```
 
 #### macOS/Linux (Single Command)
 Execute the startup shell script:
 ```bash
-cd jarvis
 chmod +x start_jarvis.sh
 ./start_jarvis.sh
 ```
