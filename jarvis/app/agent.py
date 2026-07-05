@@ -58,7 +58,7 @@ def orchestrator_node(ctx, node_input) -> Event:
     try:
         client = Client()
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-2.0-flash",
             contents=f"User message to classify: '''{text}'''",
             config=types.GenerateContentConfig(
                 system_instruction=(

@@ -287,7 +287,7 @@ async def get_optional_suggestion(context: dict) -> str | None:
         def run_call():
             client = Client()
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-2.0-flash",
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     temperature=0.7,

@@ -128,7 +128,7 @@ def parse_reminder(prompt: str) -> dict:
             "'day' (for weekly, e.g., 'Sunday', or specific date like 'July 6', or None). Return ONLY raw JSON."
         )
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-2.0-flash",
             contents=f"'''{prompt}'''",
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,

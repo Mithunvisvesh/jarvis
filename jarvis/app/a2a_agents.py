@@ -101,7 +101,7 @@ class BackgroundDataAgent(A2AAgentBase):
             try:
                 client = Client()
                 response = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-2.0-flash",
                     contents=f"Text to extract fact from: '''{prompt}'''",
                     config=types.GenerateContentConfig(
                         system_instruction="You are a fact extractor. Extract the main fact declared by the user as a clean single declarative sentence. Keep it concise. Refer to the user's scheduled tasks and active reminders as their Agenda. Never use the term Temporal Buffer.",
@@ -162,7 +162,7 @@ class BackgroundDataAgent(A2AAgentBase):
                 from google.genai import Client
                 client = Client()
                 response = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-2.0-flash",
                     contents=f"{CORE_USER_CONTEXT}\nThe user wants help with: '''{prompt}'''.\nBreak this into 5-7 specific, actionable tasks tailored to Mithun's context and the capstone deadline. Return a JSON array of task strings.",
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
@@ -269,7 +269,7 @@ class UIFrontendAgent(A2AAgentBase):
         message = ""
         try:
             response_stream = client.models.generate_content_stream(
-                model="gemini-2.5-flash",
+                model="gemini-2.0-flash",
                 contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,
