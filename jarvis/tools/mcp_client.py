@@ -34,15 +34,20 @@ def call_mcp_tool(tool_name: str, arguments: dict = None) -> dict:
             text=True
         )
         
-        # Write JSON request to stdin and close it, then read stdout
-        stdout_data, stderr_data = proc.communicate(input=json.dumps(payload) + "\n")
+        # Write JSON request to stdin and close it, then read stdout with timeout
+        try:
+            stdout_data, stderr_data = proc.communicate(input=json.dumps(payload) + "\n", timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            stdout_data, stderr_data = proc.communicate()
+            raise RuntimeError("MCP subprocess communication timed out after 10 seconds")
         
         if proc.returncode == 0 and stdout_data.strip():
             response = json.loads(stdout_data.strip())
         else:
             raise RuntimeError(f"MCP server exited with code {proc.returncode}. Stderr: {stderr_data}")
             
-    except Exception as e:
+    except (Exception, subprocess.TimeoutExpired) as e:
         # Fallback to direct function call for robust testing environment execution
         from tools.mcp_server import handle_mcp_request
         response = handle_mcp_request(payload)

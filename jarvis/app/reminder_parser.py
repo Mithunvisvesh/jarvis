@@ -1,8 +1,6 @@
 import re
 import json
 import datetime
-from google.genai import Client
-from google.genai import types
 
 def parse_time(time_str: str) -> str:
     """Normalizes time strings like '9 AM', '8:30 AM', '5 PM', '08:30' to 'HH:MM'."""
@@ -121,6 +119,8 @@ def parse_reminder(prompt: str) -> dict:
             return res
             
     try:
+        from google.genai import Client
+        from google.genai import types
         client = Client()
         system_instruction = (
             "You are a reminder parser. Parse the user's reminder request into a JSON object with: "
