@@ -1,12 +1,13 @@
-import React from 'react';
-import { useJarvis } from '../context/JarvisContext';
-import { Activity, ShieldCheck, Thermometer, Cpu, HardDrive } from 'lucide-react';
+import { useJarvis } from '../context/useJarvis';
+import { Activity, Thermometer, Cpu, HardDrive } from 'lucide-react';
+
+const reading = (value, unit) => value === null ? 'n/a' : `${value}${unit}`;
 
 export default function StatusBar() {
   const { telemetry, isConnected } = useJarvis();
 
   return (
-    <div style={{
+    <div className="status-bar" style={{
       height: '32px',
       background: 'rgba(5, 8, 16, 0.85)',
       backdropFilter: 'blur(8px)',
@@ -27,7 +28,7 @@ export default function StatusBar() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
           <Cpu size={11} style={{ color: 'var(--accent-cyan)' }} />
           <span>CPU:</span>
-          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{telemetry.cpuLoad}%</span>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{reading(telemetry.cpuLoad, '%')}</span>
         </div>
         
         <div style={{ height: '12px', width: '1px', backgroundColor: 'var(--border-muted)' }} />
@@ -35,7 +36,7 @@ export default function StatusBar() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
           <Activity size={11} style={{ color: 'var(--accent-cyan)' }} />
           <span>RAM:</span>
-          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{telemetry.ramLoad}%</span>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{reading(telemetry.ramLoad, '%')}</span>
         </div>
         
         <div style={{ height: '12px', width: '1px', backgroundColor: 'var(--border-muted)' }} />
@@ -43,7 +44,7 @@ export default function StatusBar() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
           <HardDrive size={11} style={{ color: 'var(--accent-cyan)' }} />
           <span>DISK:</span>
-          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{telemetry.diskLoad}%</span>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{reading(telemetry.diskLoad, '%')}</span>
         </div>
         
         <div style={{ height: '12px', width: '1px', backgroundColor: 'var(--border-muted)' }} />
@@ -51,26 +52,12 @@ export default function StatusBar() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
           <Thermometer size={11} style={{ color: 'var(--accent-orange)' }} />
           <span>TEMP:</span>
-          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{telemetry.temperature}°C</span>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{reading(telemetry.temperature, '°C')}</span>
         </div>
       </div>
 
-      {/* Synchronized status */}
+      {/* Connection to the back end */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <div style={{ 
-          display: 'flex', 
-          alignItems: 'center', 
-          gap: '5px',
-          color: telemetry.syncActive ? 'var(--accent-cyan)' : 'var(--text-dark)',
-          fontWeight: 'bold',
-          letterSpacing: '1px'
-        }}>
-          <ShieldCheck size={12} style={{ filter: telemetry.syncActive ? 'drop-shadow(0 0 3px rgba(0, 212, 255, 0.4))' : 'none' }} />
-          <span>CORE_SYNC_ACTIVE</span>
-        </div>
-        
-        <div style={{ height: '12px', width: '1px', backgroundColor: 'var(--border-muted)' }} />
-        
         <div style={{
           color: isConnected ? 'var(--accent-green)' : 'var(--accent-pink)',
           display: 'flex',
@@ -87,7 +74,7 @@ export default function StatusBar() {
             boxShadow: isConnected ? 'var(--glow-green)' : 'var(--glow-pink)',
             display: 'inline-block'
           }} />
-          <span>{isConnected ? 'CONNECTED' : 'STANDALONE_OVERRIDE'}</span>
+          <span>{isConnected ? 'CONNECTED' : 'OFFLINE'}</span>
         </div>
       </div>
     </div>

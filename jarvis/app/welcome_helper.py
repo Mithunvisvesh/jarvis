@@ -1,13 +1,10 @@
-import os
-import json
 import logging
-import asyncio
 import re
-from datetime import datetime, timedelta
-from google.genai import types, Client
+from datetime import datetime
 
 from app.memory_store import load_memory, load_missions
 from app.reminder_store import load_reminders
+from app.reminder_time import describe_moment, with_state
 
 logger = logging.getLogger(__name__)
 
@@ -18,92 +15,16 @@ def count_to_text(n: int) -> str:
     return str(n)
 
 def build_reminder_context(reminders: list, now: datetime):
-    overdue_count = 0
-    today_count = 0
-    next_rem_dt = None
-    next_rem_title = None
-
-    for r in reminders:
-        if r.get("status") in ("completed", "triggered"):
-            continue
-            
-        r_time_str = r.get("time", "00:00")
-        r_type = r.get("type", "one-time")
-        r_day = r.get("day")
-        
-        # Parse hour and minute
-        try:
-            parts = r_time_str.split(":")
-            hour = int(parts[0])
-            minute = int(parts[1]) if len(parts) > 1 else 0
-        except Exception:
-            hour, minute = 0, 0
-            
-        # Determine scheduled datetime
-        scheduled_dt = None
-        
-        if r_type == "daily":
-            # Scheduled for today
-            scheduled_dt = datetime(now.year, now.month, now.day, hour, minute)
-            if scheduled_dt < now:
-                # Daily reminder for today has already passed, next occurrence is tomorrow
-                scheduled_dt = scheduled_dt + timedelta(days=1)
-        elif r_type == "weekly" and r_day:
-            days_of_week = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-            try:
-                target_day_idx = days_of_week.index(r_day.lower())
-                current_day_idx = now.weekday()
-                days_ahead = target_day_idx - current_day_idx
-                if days_ahead < 0 or (days_ahead == 0 and datetime(now.year, now.month, now.day, hour, minute) < now):
-                    days_ahead += 7
-                target_date = now.date() + timedelta(days=days_ahead)
-                scheduled_dt = datetime(target_date.year, target_date.month, target_date.day, hour, minute)
-            except Exception:
-                pass
-        elif r_type == "one-time":
-            if not r_day:
-                # No day field: use creation date as the scheduled date.
-                # In practice, reminder_parser.py always extracts a day from user input.
-                try:
-                    created_dt = datetime.fromisoformat(r.get("created_at"))
-                    scheduled_dt = datetime(created_dt.year, created_dt.month, created_dt.day, hour, minute)
-                except Exception:
-                    scheduled_dt = datetime(now.year, now.month, now.day, hour, minute)
-            elif r_day.lower() == "tomorrow":
-                tomorrow_date = now.date() + timedelta(days=1)
-                scheduled_dt = datetime(tomorrow_date.year, tomorrow_date.month, tomorrow_date.day, hour, minute)
-            else:
-                try:
-                    parsed_date = datetime.strptime(r_day, "%Y-%m-%d").date()
-                    scheduled_dt = datetime(parsed_date.year, parsed_date.month, parsed_date.day, hour, minute)
-                except Exception:
-                    try:
-                        parsed_date = datetime.strptime(f"{r_day} {now.year}", "%B %d %Y").date()
-                        scheduled_dt = datetime(parsed_date.year, parsed_date.month, parsed_date.day, hour, minute)
-                    except Exception:
-                        pass
-                        
-        if scheduled_dt:
-            if scheduled_dt < now:
-                overdue_count += 1
-            else:
-                if scheduled_dt.date() == now.date():
-                    today_count += 1
-                if next_rem_dt is None or scheduled_dt < next_rem_dt:
-                    next_rem_dt = scheduled_dt
-                    next_rem_title = r.get("title", "Reminder")
-                    
-    next_reminder_str = "None"
-    if next_rem_dt:
-        time_part = next_rem_dt.strftime("%I:%M %p").lstrip("0")
-        if next_rem_dt.date() == now.date():
-            next_reminder_str = f"today at {time_part} ({next_rem_title})"
-        elif next_rem_dt.date() == (now.date() + timedelta(days=1)):
-            next_reminder_str = f"tomorrow at {time_part} ({next_rem_title})"
-        else:
-            next_reminder_str = f"{next_rem_dt.strftime('%A')} at {time_part} ({next_rem_title})"
-            
-    return overdue_count, today_count, next_reminder_str
+    """Returns (number overdue, number still to come today, the next one in words)."""
+    states = [with_state(r, now) for r in reminders]
+    overdue_count = sum(1 for r in states if r["state"] == "overdue")
+    today_count = sum(1 for r in states if r["state"] == "today")
+    coming = [r for r in states if r["state"] in ("today", "upcoming") and r["due_at"]]
+    if not coming:
+        return overdue_count, today_count, "None"
+    first = min(coming, key=lambda r: r["due_at"])
+    moment = describe_moment(datetime.fromisoformat(first["due_at"]), now)
+    return overdue_count, today_count, f"{moment} ({first.get('title', 'Reminder')})"
 
 
 class ContextBuilder:
@@ -261,44 +182,3 @@ class GreetingGenerator:
             
         # 6. Priority Rule 5: General greeting fallback
         return f"Hi, {user_name}.\n\nWhat can I do for you today?"
-
-
-async def get_optional_suggestion(context: dict) -> str | None:
-    try:
-        if not os.environ.get("GEMINI_API_KEY") and not os.environ.get("GOOGLE_API_KEY"):
-            return None
-            
-        user_name = context.get("userName", "Mithun")
-        active_missions = context.get("activeMissionCount", 0)
-        remaining_tasks = context.get("remainingMissionTasks", 0)
-        priority_mission = context.get("highestPriorityMission")
-        
-        prompt = (
-            f"As J.A.R.V.I.S., Mithun's intelligent AI assistant, analyze this short context and give exactly one "
-            f"highly relevant, smart suggestions for their next logical step (max 1 sentence).\n"
-            f"Context:\n"
-            f"- User: {user_name}\n"
-            f"- Active missions: {active_missions}\n"
-            f"- Remaining tasks: {remaining_tasks}\n"
-            f"- Main objective: '''{priority_mission}'''\n\n"
-            f"Return ONLY the suggestion starting with 'Suggested next step: ' or similar."
-        )
-        
-        def run_call():
-            client = Client()
-            response = client.models.generate_content(
-                model="gemini-2.0-flash",
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0.7,
-                    max_output_tokens=80
-                )
-            )
-            return response.text.strip()
-            
-        suggestion = await asyncio.wait_for(asyncio.to_thread(run_call), timeout=1.8)
-        return suggestion if suggestion else None
-    except Exception as e:
-        import logging
-        logging.warning(f"Optional suggestion generation failed: {e}")
-        return None

@@ -4,6 +4,36 @@ All notable changes to the **JARVIS** capstone project will be documented in thi
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Free AI models with a fallback**: `gpt-oss-120b` on Cloudflare Workers AI, then on Groq. Only a fixed list of free models is accepted, and every answer shows which one gave it.
+- **An assistant that uses tools**: changes reminders, ticks off mission tasks, and finds and saves memories from free-form requests. Deleting needs a click on a card.
+- **Daily briefing**, **notes search** (read-only, off by default), **desktop alerts**, **opening things from an approved list** (off by default, a click every time), **hands-free voice** and a stop button for speech.
+- **Snooze, dismiss and edit** for reminders.
+- `tools/live_check.py` checks the AI keys with a few small calls.
+- Front-end tests, and back-end tests that need no key and no network.
+
+### Changed
+- Reminders understand dates and weekdays, become overdue, and are ticked off for one turn at a time.
+- New Session clears only the chat. Wiping data is in Settings, asks first and leaves a backup.
+- Simple requests are recognized by rules, without an AI call.
+- The API answers only Jarvis's own pages on this computer.
+- Docker publishes its ports only to this computer, and `.env` is no longer copied into the image.
+- The start scripts install the front-end packages. Node.js 20.19+ or 22.12+ is needed.
+
+### Removed
+- **Gemini and Vertex AI**, including the automatic switch to Vertex AI when a Google Cloud login was found.
+- Invented system readings, and the GitHub, Notion and Google Calendar switches that did nothing.
+
+### Fixed
+- Damaged data files were overwritten with empty ones.
+- Reminders from the Agenda form never alerted.
+- A message could be handled twice when the connection was cut.
+- "Program" was read as a question about RAM.
+
+---
+
 ## [0.1.0] - 2026-07-02
 
 ### Added

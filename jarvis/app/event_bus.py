@@ -42,7 +42,7 @@ class EventBus:
         
         # Copy callbacks under lock to prevent iteration mutation during thread execution
         with self._lock:
-            callbacks = list(self._subscribers.get(event_type, []))
+            callbacks = self._subscribers.get(event_type, []) + self._subscribers.get("*", [])  # "*" gets every event
             
         for callback in callbacks:
             try:

@@ -2,10 +2,16 @@
 # JARVIS Core Mesh Startup Script (Unix/macOS)
 
 echo -e "\e[1;36m[JARVIS] Initializing python dependencies via uv...\e[0m"
-uv sync
+cd "$(dirname "$0")" || exit 1
+uv sync || exit 1
+
+if [ ! -d frontend/node_modules ]; then
+    echo -e "\e[1;36m[JARVIS] Installing frontend packages...\e[0m"
+    npm ci --prefix frontend || { echo "Frontend install failed. Jarvis needs Node.js 20.19+ or 22.12+."; exit 1; }
+fi
 
 echo -e "\e[1;36m[JARVIS] Building frontend assets (Vite production preview mode)...\e[0m"
-npm run build --prefix frontend
+npm run build --prefix frontend || exit 1
 
 echo -e "\e[1;32m[JARVIS] Launching FastAPI Backend on port 8001...\e[0m"
 # Start uvicorn server in background

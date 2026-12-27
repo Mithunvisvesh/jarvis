@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { JarvisProvider, useJarvis } from './context/JarvisContext';
+import { useState } from 'react';
+import { JarvisProvider } from './context/JarvisContext';
+import { useJarvis } from './context/useJarvis';
 import Sidebar from './components/Sidebar';
 import ChatInterface from './components/ChatInterface';
 import TelemetryPanel from './components/TelemetryPanel';
@@ -15,28 +16,26 @@ import StatusBar from './components/StatusBar';
 function Dashboard() {
   const [activeRightTab, setActiveRightTab] = useState('system'); // 'system' | 'memory' | 'logs'
   const [currentView, setCurrentView] = useState('chat'); // 'chat' | 'agenda' | 'knowledge' | 'missions' | 'settings'
-  const { isDeveloperMode } = useJarvis();
+  const { isDeveloperMode, problem, setProblem } = useJarvis();
 
   return (
     <div className="app-container">
 
       {/* Main Layout containing Sidebar, Chat, and Right Sidebar Panels */}
-      <div className="main-layout" style={{
-        gridTemplateColumns: isDeveloperMode ? '64px 1fr 280px' : '64px 1fr',
+      <div className={`main-layout${isDeveloperMode ? ' with-panel' : ''}`} style={{
         backgroundColor: 'var(--bg-primary)'
       }}>
         <Sidebar currentView={currentView} setCurrentView={setCurrentView} />
         
         {/* Centered Workspace Area */}
-        <div style={{
+        <div className="workspace" style={{
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
           height: '100%',
           width: '100%',
           overflow: 'hidden',
-          backgroundColor: 'var(--bg-primary)',
-          padding: '24px 40px'
+          backgroundColor: 'var(--bg-primary)'
         }}>
           <div style={{
             width: '100%',
@@ -50,6 +49,22 @@ function Dashboard() {
             borderRadius: '8px',
             overflow: 'hidden'
           }}>
+            {problem && (
+              <div role="alert" style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '8px 24px',
+                fontSize: '12px',
+                color: 'var(--text-primary)',
+                background: 'rgba(255, 0, 128, 0.15)',
+                borderBottom: '1px solid var(--accent-pink)'
+              }}>
+                <span>{problem}</span>
+                <button className="plain-button" onClick={() => setProblem(null)} aria-label="Close this message">✕</button>
+              </div>
+            )}
             {currentView === 'chat' && <ChatInterface />}
             {currentView === 'agenda' && <AgendaView />}
             {currentView === 'knowledge' && <KnowledgeView />}

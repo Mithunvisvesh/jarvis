@@ -1,7 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useJarvis } from '../context/JarvisContext';
-import { Send, Eye, ShieldAlert, Cpu, Trash2, Bell, Code, Database, Mic, MicOff } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { useJarvis } from '../context/useJarvis';
+import { Send, ShieldAlert, Bell, Database, Mic, MicOff, VolumeX, Headphones } from 'lucide-react';
 import DemoPanel from './DemoPanel';
+import { useVoiceInput } from './useVoiceInput';
+import { splitBold } from '../services/boldText';
 
 function SystemStatus({ executionState, isConnected }) {
   let statusColor = 'var(--accent-green)';
@@ -58,6 +60,56 @@ const stagePercentages = {
   'Completed': 100
 };
 
+const alertButtonStyle = (isMain) => ({
+  background: isMain ? 'var(--accent-orange)' : 'none',
+  border: isMain ? '1px solid var(--accent-orange)' : '1px solid rgba(255, 255, 255, 0.3)',
+  color: isMain ? '#000' : 'var(--text-primary)',
+  borderRadius: '2px',
+  padding: '4px 8px',
+  fontSize: '10px',
+  fontFamily: 'var(--font-nav)',
+  fontWeight: 'bold',
+  cursor: 'pointer'
+});
+
+function ConfirmCard({ card, onAnswer }) {
+  const isOpen = card.kind === 'open';
+  return (
+    <div style={{
+      marginTop: '12px',
+      padding: '10px 12px',
+      border: '1px solid var(--accent-orange)',
+      borderRadius: '4px',
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: '10px',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      fontSize: '13px'
+    }}>
+      <span style={{ overflowWrap: 'anywhere' }}>{card.outcome || (isOpen ? 'Open this?' : `Delete this ${card.kind}?`)} <strong>{card.title}</strong>{isOpen && <><br />{card.target}</>}</span>
+      {!card.outcome && (
+        <span style={{ display: 'flex', gap: '6px' }}>
+          <button onClick={() => onAnswer(true)} aria-label={`${isOpen ? 'Open' : 'Delete'} ${card.title}`} style={alertButtonStyle(true)}>{isOpen ? 'OPEN' : 'DELETE'}</button>
+          <button onClick={() => onAnswer(false)} aria-label={`${isOpen ? 'Don\'t open' : 'Keep'} ${card.title}`} style={alertButtonStyle(false)}>{isOpen ? 'CANCEL' : 'KEEP'}</button>
+        </span>
+      )}
+    </div>
+  );
+}
+
+const voiceButtonStyle = (isOn) => ({
+  background: isOn ? 'rgba(255, 0, 128, 0.15)' : 'rgba(255, 255, 255, 0.05)',
+  border: isOn ? '1px solid var(--accent-pink)' : '1px solid var(--border-muted)',
+  color: isOn ? 'var(--text-primary)' : 'var(--text-secondary)',
+  padding: '0 12px',
+  borderRadius: '4px',
+  cursor: 'pointer',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center'
+});
+
 function ActionCard({ actionTaken }) {
   const [isOpen, setIsOpen] = useState(false);
   
@@ -88,9 +140,9 @@ function ActionCard({ actionTaken }) {
           display: 'inline-flex',
           alignItems: 'center',
           gap: '4px',
-          outline: 'none',
           letterSpacing: '1px'
         }}
+        aria-expanded={isOpen}
       >
         <span>{isOpen ? '▼' : '▶'}</span>
         <span>What I did</span>
@@ -110,24 +162,24 @@ export default function ChatInterface() {
     isThinking, 
     executionState, 
     sendMessage, 
-    clearChat, 
     isConnected,
     dueReminders,
-    setDueReminders,
-    toggleReminder,
-    isDeveloperMode,
-    setIsDeveloperMode,
-    wipeSessionContext,
-    resetConversation,
+    setReminderDone,
+    snooze,
+    dismiss,
+    startNewSession,
+    answerCard,
     speakText,
-    ttsEnabled
+    isSpeaking,
+    stopSpeaking
   } = useJarvis();
   const [input, setInput] = useState('');
-  const [voiceError, setVoiceError] = useState(null);
   const messagesEndRef = useRef(null);
   
   const [resetStage, setResetStage] = useState(0); // 0 = idle, 1 = confirm
   const resetTimerRef = useRef(null);
+
+  const { isSupported, isListening, isHandsFree, voiceError, start, stop, toggleHandsFree, listenAgain, discard } = useVoiceInput(sendMessage);
 
   const handleResetClick = () => {
     if (resetStage === 0) {
@@ -139,7 +191,8 @@ export default function ChatInterface() {
       if (resetTimerRef.current) {
         clearTimeout(resetTimerRef.current);
       }
-      resetConversation();
+      discard();
+      startNewSession();
       setInput('');
       setResetStage(0);
     }
@@ -151,105 +204,27 @@ export default function ChatInterface() {
     };
   }, []);
 
-  const [isListening, setIsListening] = useState(false);
-  const [isSpeechSupported, setIsSpeechSupported] = useState(false);
-  const recognitionRef = useRef(null);
-  const latestInput = useRef('');
-  const transcribedTextRef = useRef('');
-
-  useEffect(() => {
-    latestInput.current = input;
-  }, [input]);
-
-  useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      setIsSpeechSupported(true);
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = 'en-US';
-
-      recognition.onstart = () => {
-        setIsListening(true);
-        transcribedTextRef.current = '';
-      };
-
-      recognition.onresult = (event) => {
-        const transcript = Array.from(event.results)
-          .map(result => result[0])
-          .map(result => result.transcript)
-          .join('');
-        setInput(transcript);
-        transcribedTextRef.current = transcript;
-      };
-
-      recognition.onerror = (event) => {
-        console.error('Speech recognition error:', event.error);
-        setIsListening(false);
-        if (event.error === 'not-allowed') {
-          setVoiceError("Microphone permission blocked. Please allow mic access in your browser settings.");
-        } else if (event.error === 'no-speech') {
-          setVoiceError("No speech detected. Try speaking closer to the mic.");
-        } else if (event.error === 'network') {
-          setVoiceError("Speech network error. Ensure internet connection.");
-        } else {
-          setVoiceError(`Microphone error: ${event.error}`);
-        }
-        setTimeout(() => setVoiceError(null), 6000);
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-        const finalVal = transcribedTextRef.current || latestInput.current;
-        if (finalVal.trim()) {
-          sendMessage(finalVal.trim());
-          setInput('');
-          transcribedTextRef.current = '';
-        }
-      };
-
-      recognitionRef.current = recognition;
-    }
-  }, []);
 
   const toggleListening = () => {
-    if (!recognitionRef.current) {
-      setVoiceError("Voice requires Chrome, Edge, or Safari");
-      setTimeout(() => setVoiceError(null), 4000);
-      return;
-    }
-
     if (isListening) {
-      try {
-        recognitionRef.current.stop();
-      } catch (err) {
-        console.error("Failed to stop speech recognition:", err);
-      }
+      stop();
     } else {
+      stopSpeaking(); // so Jarvis doesn't hear itself
       setInput('');
-      try {
-        recognitionRef.current.start();
-      } catch (err) {
-        console.error("Failed to start speech recognition:", err);
-      }
+      start();
     }
   };
 
-  const stages = ['Analyzing Request', 'Routing Intent', 'Running System Tools', 'Synthesizing Response', 'Completed'];
+  useEffect(() => stopSpeaking, [stopSpeaking]);
 
   const prevThinkingRef = useRef(false);
   useEffect(() => {
     if (prevThinkingRef.current === true && isThinking === false) {
-      if (ttsEnabled && messages.length > 0) {
-        const lastMsg = messages[messages.length - 1];
-        if (lastMsg && lastMsg.sender === 'jarvis') {
-          speakText(lastMsg.text);
-        }
-      }
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg?.model || lastMsg?.failed) speakText(lastMsg.text, listenAgain);
     }
     prevThinkingRef.current = isThinking;
-  }, [isThinking, messages, ttsEnabled, speakText]);
+  }, [isThinking, messages, speakText, listenAgain]);
 
   // Auto-scroll to bottom
   const scrollToBottom = () => {
@@ -260,11 +235,10 @@ export default function ChatInterface() {
     scrollToBottom();
   }, [messages, isThinking, executionState]);
 
-
-
   const handleSend = (e) => {
     e.preventDefault();
     if (isThinking || !input.trim()) return;
+    stopSpeaking();
     sendMessage(input);
     setInput('');
   };
@@ -288,7 +262,7 @@ export default function ChatInterface() {
       }}
     >
       {/* Header Banner */}
-      <div style={{
+      <div className="chat-header" style={{
         padding: '16px 24px',
         borderBottom: '1px solid var(--border-muted)',
         display: 'flex',
@@ -349,7 +323,7 @@ export default function ChatInterface() {
 
           <button 
             onClick={handleResetClick}
-            title="Reset Conversation (Clear Local Storage & Backend Context)"
+            title="Start a new chat (memories, missions and reminders are kept)"
             style={{
               background: resetStage === 1 ? 'rgba(255, 0, 0, 0.15)' : 'none',
               border: resetStage === 1 ? '1px solid #FF0000' : '1px solid rgba(255, 0, 128, 0.3)',
@@ -384,12 +358,12 @@ export default function ChatInterface() {
             }}
           >
             <Database size={12} />
-            <span>{resetStage === 1 ? 'Confirm?' : 'New Session'}</span>
+            <span>{resetStage === 1 ? 'Clear chat?' : 'New Session'}</span>
           </button>
         </div>
       </div>
 
-      <DemoPanel />
+      <DemoPanel isListening={isListening} />
 
       {/* Due Reminder Alert Banner Area */}
       {dueReminders.length > 0 && (
@@ -424,6 +398,8 @@ export default function ChatInterface() {
                   display: 'flex', 
                   justifyContent: 'space-between', 
                   alignItems: 'center', 
+                  flexWrap: 'wrap',
+                  gap: '6px',
                   fontSize: '11px', 
                   background: 'rgba(0, 0, 0, 0.3)', 
                   padding: '6px 12px', 
@@ -432,43 +408,16 @@ export default function ChatInterface() {
                 }}
               >
                 <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-body)' }}>
-                  {rem.title} (Time: {rem.time})
+                  {rem.title} ({rem.when})
                 </span>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button 
-                    onClick={async () => {
-                      await toggleReminder(rem.id);
-                      setDueReminders(prev => prev.filter(r => r.id !== rem.id));
-                    }}
-                    style={{
-                      background: 'var(--accent-orange)',
-                      color: '#000',
-                      border: 'none',
-                      borderRadius: '2px',
-                      padding: '2px 8px',
-                      fontSize: '9px',
-                      fontFamily: 'var(--font-nav)',
-                      fontWeight: 'bold',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    RESOLVE
+                <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                  <button onClick={() => setReminderDone(rem.id, true)} aria-label={`Done: ${rem.title}`} style={alertButtonStyle(true)}>
+                    DONE
                   </button>
-                  <button 
-                    onClick={() => {
-                      setDueReminders(prev => prev.filter(r => r.id !== rem.id));
-                    }}
-                    style={{
-                      background: 'none',
-                      border: '1px solid rgba(255, 255, 255, 0.15)',
-                      color: 'var(--text-secondary)',
-                      borderRadius: '2px',
-                      padding: '2px 8px',
-                      fontSize: '9px',
-                      fontFamily: 'var(--font-nav)',
-                      cursor: 'pointer'
-                    }}
-                  >
+                  <button onClick={() => snooze(rem.id, 10)} aria-label={`Remind me again in 10 minutes: ${rem.title}`} style={alertButtonStyle(false)}>
+                    SNOOZE 10 MIN
+                  </button>
+                  <button onClick={() => dismiss(rem.id)} aria-label={`Dismiss: ${rem.title}`} title="Hide this alert. The reminder stays in the Agenda." style={alertButtonStyle(false)}>
                     DISMISS
                   </button>
                 </div>
@@ -547,7 +496,14 @@ export default function ChatInterface() {
                 {isJarvis && msg.action_taken && (
                   <ActionCard actionTaken={msg.action_taken} />
                 )}
-                {msg.text}
+                {msg.sender === 'user' ? msg.text : splitBold(msg.text).map((part, i) => (part.bold ? <strong key={i}>{part.text}</strong> : part.text))}
+                {msg.confirm && <ConfirmCard card={msg.confirm} onAnswer={isYes => answerCard(msg.id, msg.confirm, isYes)} />}
+                {isJarvis && msg.model && (
+                  <div style={{ marginTop: '10px', fontSize: '11px', lineHeight: 1.4, color: 'var(--text-secondary)' }}>
+                    {msg.model === 'offline' ? 'Answered without AI' : msg.model}
+                    {msg.localOnly && ' · stays on this computer'}
+                  </div>
+                )}
               </div>
             </div>
           );
@@ -689,13 +645,18 @@ export default function ChatInterface() {
           </div>
         )}
 
+        {isListening && (
+          <div role="status" style={{ fontSize: '11px', color: 'var(--text-secondary)', margin: '0 0 8px 4px' }}>
+            Listening. Your browser turns speech into text; Chrome sends the sound to Google for that.
+          </div>
+        )}
+
         {voiceError && (
-          <div style={{
+          <div role="alert" style={{
             color: 'var(--accent-pink)',
             fontSize: '11px',
             fontFamily: 'var(--font-mono)',
             margin: '0 0 8px 4px',
-            textTransform: 'uppercase',
             letterSpacing: '0.5px',
             display: 'flex',
             alignItems: 'center',
@@ -707,10 +668,11 @@ export default function ChatInterface() {
         )}
 
         {/* Input Form */}
-        <form onSubmit={handleSend} style={{ display: 'flex', gap: '10px' }}>
+        <form onSubmit={handleSend} className="chat-form" style={{ display: 'flex', gap: '10px' }}>
           <input 
             type="text"
             value={input}
+            aria-label="Message to JARVIS"
             onChange={(e) => setInput(e.target.value)}
             disabled={isThinking || isListening}
             placeholder={isListening ? 'Listening... Speak now.' : (isThinking ? 'JARVIS is thinking...' : 'Ask JARVIS anything...')}
@@ -735,9 +697,28 @@ export default function ChatInterface() {
               e.currentTarget.style.boxShadow = 'none';
             }}
           />
+          {isSpeaking && (
+            <button type="button" onClick={() => { stopSpeaking(); listenAgain(); }} aria-label="Stop reading aloud" title="Stop reading aloud" style={voiceButtonStyle(true)}>
+              <VolumeX size={16} />
+            </button>
+          )}
+          {isSupported && (
+            <button
+              type="button"
+              onClick={() => { stopSpeaking(); toggleHandsFree(); }}
+              disabled={isThinking && !isHandsFree}
+              aria-pressed={isHandsFree}
+              aria-label="Hands-free"
+              title={isHandsFree ? 'Hands-free is on. Say "stop" or click to end it.' : 'Hands-free: listen again after each answer'}
+              style={voiceButtonStyle(isHandsFree)}
+            >
+              <Headphones size={16} />
+            </button>
+          )}
           <button 
             type="button"
             onClick={toggleListening}
+            aria-label={isListening ? 'Stop listening' : 'Speak'}
             disabled={isThinking}
             style={{
               background: isListening ? 'rgba(255, 0, 128, 0.15)' : 'rgba(255, 255, 255, 0.05)',
@@ -752,9 +733,9 @@ export default function ChatInterface() {
               transition: 'all 0.3s ease',
               boxShadow: isListening ? 'var(--glow-pink)' : 'none',
             }}
-            title={isListening ? "Listening... Speak now. Tap to stop." : isSpeechSupported ? "Voice Input" : "Voice Input (Unsupported in this browser)"}
+            title={isListening ? "Listening... Speak now. Tap to stop." : isSupported ? "Voice Input" : "Voice Input (Unsupported in this browser)"}
           >
-            {!isSpeechSupported ? (
+            {!isSupported ? (
               <MicOff size={16} />
             ) : isListening ? (
               <Mic size={16} className="mic-listening" />
@@ -764,6 +745,7 @@ export default function ChatInterface() {
           </button>
           <button 
             type="submit"
+            aria-label="Send"
             disabled={isThinking || isListening || !input.trim()}
             style={{
               background: input.trim() && !isListening ? 'var(--accent-cyan)' : 'rgba(0, 212, 255, 0.1)',

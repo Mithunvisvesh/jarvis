@@ -35,6 +35,9 @@ class AgentEngineApp(AdkApp):
         vertexai.init()
         setup_telemetry()
         super().set_up()
+        # The template turns Vertex AI on; it can be billed, so turn it off again
+        os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "False"
+        os.environ["GOOGLE_GENAI_USE_ENTERPRISE"] = "False"
         logging.basicConfig(level=logging.INFO)
         logging_client = google_cloud_logging.Client()
         self.logger = logging_client.logger(__name__)

@@ -1,52 +1,11 @@
-import os
-import json
-import shutil
-import pytest
+from datetime import datetime
+
 from fastapi.testclient import TestClient
 from server import app
-from app.memory_store import MEMORY_FILE, DATA_DIR, add_fact
-from app.reminder_store import REMINDERS_FILE, add_reminder
+from app.memory_store import add_fact
+from app.reminder_store import add_reminder
 
 client = TestClient(app)
-
-@pytest.fixture(autouse=True)
-def setup_teardown_databases():
-    # Backup existing databases
-    mem_backup_exists = os.path.exists(MEMORY_FILE)
-    if mem_backup_exists:
-        mem_backup_path = MEMORY_FILE + ".bak"
-        shutil.copy2(MEMORY_FILE, mem_backup_path)
-    
-    rem_backup_exists = os.path.exists(REMINDERS_FILE)
-    if rem_backup_exists:
-        rem_backup_path = REMINDERS_FILE + ".bak"
-        shutil.copy2(REMINDERS_FILE, rem_backup_path)
-
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(MEMORY_FILE, "w", encoding="utf-8") as f:
-        json.dump({"facts": []}, f)
-    with open(REMINDERS_FILE, "w", encoding="utf-8") as f:
-        json.dump([], f)
-
-    yield
-
-    # Restore backups
-    if mem_backup_exists:
-        if os.path.exists(mem_backup_path):
-            shutil.copy2(mem_backup_path, MEMORY_FILE)
-            os.remove(mem_backup_path)
-    else:
-        if os.path.exists(MEMORY_FILE):
-            os.remove(MEMORY_FILE)
-
-    if rem_backup_exists:
-        if os.path.exists(rem_backup_path):
-            shutil.copy2(rem_backup_path, REMINDERS_FILE)
-            os.remove(rem_backup_path)
-    else:
-        if os.path.exists(REMINDERS_FILE):
-            os.remove(REMINDERS_FILE)
-
 
 def test_get_and_delete_memory_endpoints():
     # 1. Verify initially empty
@@ -87,7 +46,8 @@ def test_get_due_reminders_endpoint():
         title="submit capstone",
         rtype="one-time",
         time="09:00",
-        day="July 6"
+        day="July 6",
+        now=datetime(2026, 7, 1)
     )
 
     # 2. Query due reminders with a matching date
@@ -98,8 +58,8 @@ def test_get_due_reminders_endpoint():
     assert due[0]["id"] == rem["id"]
     assert due[0]["title"] == "submit capstone"
 
-    # 3. Query due reminders with non-matching date/time
-    response = client.get("/api/reminders/due?current_dt=2026-07-06T10:00:00")
+    # 3. Query due reminders before that time
+    response = client.get("/api/reminders/due?current_dt=2026-07-06T08:59:00")
     assert response.status_code == 200
     assert len(response.json()) == 0
 

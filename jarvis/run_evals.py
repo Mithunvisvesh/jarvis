@@ -2,6 +2,16 @@ import os
 import json
 import time
 import sys
+import tempfile
+
+# The prompts save memories and reminders, so they get their own data folder.
+# With no .env there is no key, so the run is offline and costs nothing.
+_TMP = tempfile.mkdtemp(prefix="jarvis-evals-")
+os.environ["JARVIS_DATA_DIR"] = os.path.join(_TMP, "data")
+os.environ["JARVIS_LOGS_DIR"] = os.path.join(_TMP, "logs")
+os.environ["JARVIS_ALLOWED_HOSTS"] = "testserver"
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+
 from fastapi.testclient import TestClient
 from server import app, JarvisResponse
 
@@ -145,7 +155,7 @@ def run_evaluations():
     markdown_lines.extend([
         "",
         "## Recommendations",
-        "1. **Intent Keyword Tuning**: If any intent classification fails (e.g. mixed intent prompts), refine the keyword checklist or regex rules in `app/agent.py` to ensure robust routing.",
+        "1. **Intent Keyword Tuning**: If any intent classification fails (e.g. mixed intent prompts), refine the rules in `app/router.py` to ensure robust routing.",
         "2. **Pydantic Hardening**: Maintain `JarvisResponse` model as the source-of-truth for all integrations to prevent future React UI crashes from malformed responses.",
         "3. **CI/CD Integration**: Run this evaluation pipeline (`python run_evals.py`) in pre-push or pre-merge Git hooks to automatically verify contracts before deploying updates.",
         ""

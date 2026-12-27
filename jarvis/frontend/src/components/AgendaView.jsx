@@ -1,163 +1,34 @@
-import React, { useState } from 'react';
-import { useJarvis } from '../context/JarvisContext';
-import { Calendar, Plus, Clock, CheckCircle2, Circle, Trash2, X } from 'lucide-react';
+import { useJarvis } from '../context/useJarvis';
+import { useReminderForm } from '../context/useReminderForm';
+import { Calendar, Plus, Clock, CheckCircle2, Circle, Trash2, X, Pencil } from 'lucide-react';
 
 export default function AgendaView() {
-  const { reminders, addReminder, toggleReminder, removeReminder } = useJarvis();
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [text, setText] = useState('');
-  const [time, setTime] = useState('');
+  const { reminders, toggleReminder, removeReminder } = useJarvis();
+  const form = useReminderForm();
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    addReminder(text, time);
-    setText('');
-    setTime('');
-    setShowAddForm(false);
-  };
-
-  const categorizeReminder = (rem) => {
-    if (rem.completed) {
-      const todayDayName = new Date().toLocaleDateString(undefined, { weekday: 'long' });
-      const remDay = rem.day;
-      if (!remDay || remDay.toLowerCase() === 'today' || (rem.type === 'weekly' && remDay.toLowerCase() === todayDayName.toLowerCase())) {
-        return 'today';
-      }
-      return 'upcoming';
-    }
-    
-    const now = new Date();
-    const todayDate = now.getDate();
-    const todayMonth = now.getMonth();
-    const todayYear = now.getFullYear();
-    
-    const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    const todayDayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][now.getDay()];
-    
-    const remType = rem.type || 'one-time';
-    const remDay = rem.day;
-    const remTime = rem.rawTime || '';
-    
-    let hours = 0;
-    let minutes = 0;
-    if (remTime.includes(':')) {
-      const parts = remTime.split(':');
-      hours = parseInt(parts[0], 10);
-      minutes = parseInt(parts[1], 10);
-    }
-    
-    let isToday = false;
-    let isOverdue = false;
-    
-    let createdDate = rem.created_at ? new Date(rem.created_at) : now;
-    
-    if (remType === 'daily') {
-      isToday = true;
-    } else if (remType === 'weekly') {
-      if (remDay && remDay.toLowerCase() === todayDayName.toLowerCase()) {
-        isToday = true;
-        const remDateTimeToday = new Date(todayYear, todayMonth, todayDate, hours, minutes);
-        if (now > remDateTimeToday) {
-          isOverdue = true;
-        }
-      } else {
-        return 'upcoming';
-      }
-    } else if (remType === 'one-time') {
-      if (!remDay || remDay.toLowerCase() === 'today') {
-        isToday = true;
-        const remDateTimeToday = new Date(todayYear, todayMonth, todayDate, hours, minutes);
-        if (now > remDateTimeToday) {
-          isOverdue = true;
-        }
-      } else if (remDay.toLowerCase() === 'tomorrow') {
-        const diffTime = now.getTime() - createdDate.getTime();
-        const diffDays = diffTime / (1000 * 60 * 60 * 24);
-        
-        const createdDay = createdDate.getDate();
-        const createdMonth = createdDate.getMonth();
-        const createdYear = createdDate.getFullYear();
-        const scheduledDate = new Date(createdYear, createdMonth, createdDay + 1, hours, minutes);
-        
-        if (now.getDate() === scheduledDate.getDate() && now.getMonth() === scheduledDate.getMonth() && now.getFullYear() === scheduledDate.getFullYear()) {
-          isToday = true;
-          if (now > scheduledDate) {
-            isOverdue = true;
-          }
-        } else if (now > scheduledDate) {
-          isOverdue = true;
-        } else {
-          return 'upcoming';
-        }
-      } else {
-        let parsedMonth = -1;
-        let parsedDay = -1;
-        
-        monthNames.forEach((name, idx) => {
-          if (remDay.toLowerCase().includes(name.toLowerCase())) {
-            parsedMonth = idx;
-          }
-        });
-        
-        const numbers = remDay.match(/\d+/);
-        if (numbers) {
-          parsedDay = parseInt(numbers[0], 10);
-        }
-        
-        if (parsedMonth !== -1 && parsedDay !== -1) {
-          const scheduledDate = new Date(todayYear, parsedMonth, parsedDay, hours, minutes);
-          const scheduledDateStart = new Date(todayYear, parsedMonth, parsedDay, 0, 0, 0);
-          const todayStart = new Date(todayYear, todayMonth, todayDate, 0, 0, 0);
-          
-          if (scheduledDateStart.getTime() === todayStart.getTime()) {
-            isToday = true;
-            if (now > scheduledDate) {
-              isOverdue = true;
-            }
-          } else if (now > scheduledDate) {
-            isOverdue = true;
-          } else {
-            return 'upcoming';
-          }
-        } else {
-          return 'upcoming';
-        }
-      }
-    }
-    
-    if (isOverdue) return 'overdue';
-    if (isToday) return 'today';
-    return 'upcoming';
-  };
-
-  const overdueGroup = [];
-  const todayGroup = [];
-  const upcomingGroup = [];
-
-  reminders.forEach(rem => {
-    const category = categorizeReminder(rem);
-    if (category === 'overdue') overdueGroup.push(rem);
-    else if (category === 'today') todayGroup.push(rem);
-    else upcomingGroup.push(rem);
-  });
+  // The server works out the state, so the page and the alerts always agree
+  const inOrder = [...reminders].sort((a, b) => (a.dueAt || '9').localeCompare(b.dueAt || '9'));
+  const overdueGroup = inOrder.filter(rem => rem.state === 'overdue');
+  const todayGroup = inOrder.filter(rem => rem.state === 'today');
+  const upcomingGroup = inOrder.filter(rem => rem.state === 'upcoming');
+  const doneGroup = inOrder.filter(rem => rem.state === 'done');
 
   const renderReminderCard = (rem) => (
     <div 
       key={rem.id}
       className="cyber-panel"
-      onClick={() => toggleReminder(rem.id)}
       style={{
         padding: '16px 20px',
         borderRadius: '6px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        cursor: 'pointer',
-        opacity: rem.completed ? 0.5 : 1,
+        flexWrap: 'wrap',
+        gap: '8px',
+        opacity: rem.completed ? 0.7 : 1,
         borderLeft: rem.completed 
           ? '3px solid var(--text-dark)' 
-          : (categorizeReminder(rem) === 'overdue' 
+          : (rem.state === 'overdue' 
               ? '3px solid var(--accent-pink)' 
               : '3px solid var(--accent-cyan)'),
         backgroundColor: 'rgba(10, 14, 24, 0.4)',
@@ -165,8 +36,14 @@ export default function AgendaView() {
         marginBottom: '8px'
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, overflow: 'hidden' }}>
-        <span style={{ color: rem.completed ? 'var(--text-dark)' : (categorizeReminder(rem) === 'overdue' ? 'var(--accent-pink)' : 'var(--accent-cyan)'), display: 'flex', alignItems: 'center' }}>
+      <button
+        onClick={() => toggleReminder(rem.id)}
+        aria-pressed={rem.completed}
+        title={rem.completed ? 'Open again' : 'Mark as done'}
+        className="plain-button"
+        style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 180px' }}
+      >
+        <span style={{ color: rem.completed ? 'var(--text-dark)' : (rem.state === 'overdue' ? 'var(--accent-pink)' : 'var(--accent-cyan)'), display: 'flex', alignItems: 'center' }}>
           {rem.completed ? <CheckCircle2 size={18} /> : <Circle size={18} />}
         </span>
         <span style={{
@@ -174,13 +51,11 @@ export default function AgendaView() {
           textDecoration: rem.completed ? 'line-through' : 'none',
           color: rem.completed ? 'var(--text-secondary)' : 'var(--text-primary)',
           fontWeight: rem.completed ? 'normal' : '500',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap'
+          overflowWrap: 'anywhere'
         }}>
           {rem.text}
         </span>
-      </div>
+      </button>
       
       <div style={{
         display: 'flex',
@@ -190,20 +65,27 @@ export default function AgendaView() {
         <div style={{
           fontSize: '11px',
           fontFamily: 'var(--font-mono)',
-          color: rem.completed ? 'var(--text-dark)' : (categorizeReminder(rem) === 'overdue' ? 'var(--accent-pink)' : 'var(--accent-orange)'),
+          color: rem.completed ? 'var(--text-dark)' : (rem.state === 'overdue' ? 'var(--accent-pink)' : 'var(--accent-orange)'),
           display: 'flex',
           alignItems: 'center',
           gap: '6px'
         }}>
           <Clock size={12} />
-          <span>{rem.time.toUpperCase()}</span>
+          <span>{rem.time}</span>
         </div>
         
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            removeReminder(rem.id);
-          }}
+          onClick={() => form.edit(rem)}
+          aria-label={`Edit: ${rem.text}`}
+          title="Edit"
+          className="plain-button"
+          style={{ color: 'var(--text-secondary)', padding: '4px', display: 'flex' }}
+        >
+          <Pencil size={13} />
+        </button>
+        <button
+          onClick={() => removeReminder(rem.id)}
+          aria-label={`Delete: ${rem.text}`}
           title="Remove Task"
           style={{
             background: 'none',
@@ -265,16 +147,16 @@ export default function AgendaView() {
             color: 'var(--text-secondary)',
             fontFamily: 'var(--font-mono)'
           }}>
-            TEMPORAL INTEL SYSTEM // ACTIVE REMINDER MATRIX
+            Reminders, sorted by when they are due
           </p>
         </div>
 
         <button 
-          onClick={() => setShowAddForm(!showAddForm)}
+          onClick={form.toggle}
           style={{
-            background: showAddForm ? 'rgba(255, 0, 128, 0.1)' : 'rgba(0, 212, 255, 0.08)',
-            border: showAddForm ? '1px solid var(--accent-pink)' : '1px solid rgba(0, 212, 255, 0.3)',
-            color: showAddForm ? 'var(--accent-pink)' : 'var(--accent-cyan)',
+            background: form.isOpen ? 'rgba(255, 0, 128, 0.1)' : 'rgba(0, 212, 255, 0.08)',
+            border: form.isOpen ? '1px solid var(--accent-pink)' : '1px solid rgba(0, 212, 255, 0.3)',
+            color: form.isOpen ? 'var(--accent-pink)' : 'var(--accent-cyan)',
             padding: '6px 12px',
             borderRadius: '4px',
             cursor: 'pointer',
@@ -285,10 +167,10 @@ export default function AgendaView() {
             fontFamily: 'var(--font-nav)',
             fontWeight: 'bold',
             transition: 'all 0.2s',
-            boxShadow: showAddForm ? 'none' : 'var(--glow-cyan)'
+            boxShadow: form.isOpen ? 'none' : 'var(--glow-cyan)'
           }}
         >
-          {showAddForm ? (
+          {form.isOpen ? (
             <>
               <X size={12} />
               <span>CANCEL</span>
@@ -312,8 +194,8 @@ export default function AgendaView() {
         gap: '16px'
       }}>
         {/* Add Task Panel */}
-        {showAddForm && (
-          <form onSubmit={handleSubmit} className="cyber-panel" style={{
+        {form.isOpen && (
+          <form onSubmit={form.submit} className="cyber-panel" style={{
             padding: '20px',
             borderRadius: '6px',
             display: 'flex',
@@ -331,18 +213,21 @@ export default function AgendaView() {
               color: 'var(--accent-cyan)',
               margin: 0
             }}>
-              INITIALIZE NEW REMINDER OPERATIONAL TASK
+              {form.isEditing ? 'EDIT REMINDER' : 'NEW REMINDER'}
             </h3>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <label style={{ fontSize: '9px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
+              <label htmlFor="reminder-text" style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
                 TASK DESCRIPTION
               </label>
               <input 
                 type="text"
                 placeholder="What should JARVIS remind you about? (e.g., schedule sprint meeting)"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
+                value={form.text}
+                id="reminder-text"
+                key={form.isEditing ? 'edit' : 'new'}
+                autoFocus
+                onChange={(e) => form.setText(e.target.value)}
                 required
                 style={{
                   background: 'rgba(0, 0, 0, 0.4)',
@@ -360,16 +245,17 @@ export default function AgendaView() {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: '16px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
-                <label style={{ fontSize: '9px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
-                  EXECUTION TIME / PATTERN
+                <label htmlFor="reminder-when" style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
+                  WHEN
                 </label>
                 <input 
                   type="text"
-                  placeholder="e.g. 2:00 PM, tomorrow at 5 PM, every Sunday at 9 AM"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
+                  placeholder={form.isEditing ? 'Leave empty to keep the time' : 'e.g. 2:00 PM, tomorrow at 5 PM, every Sunday at 9 AM'}
+                  value={form.time}
+                  id="reminder-when"
+                  onChange={(e) => form.setTime(e.target.value)}
                   style={{
                     background: 'rgba(0, 0, 0, 0.4)',
                     border: '1px solid var(--border-muted)',
@@ -400,9 +286,10 @@ export default function AgendaView() {
                 height: '38px',
                 boxShadow: 'var(--glow-cyan)'
               }}>
-                QUEUE TASK
+                {form.isEditing ? 'SAVE' : 'QUEUE TASK'}
               </button>
             </div>
+            <p role="alert" style={{ margin: 0, fontSize: '12px', color: 'var(--accent-orange)' }}>{form.problem}</p>
           </form>
         )}
 
@@ -521,6 +408,32 @@ export default function AgendaView() {
                     UPCOMING ({upcomingGroup.length})
                   </h3>
                   {upcomingGroup.map(renderReminderCard)}
+                </div>
+              )}
+
+              {doneGroup.length > 0 && (
+                <div>
+                  <h3 style={{
+                    fontSize: '11px',
+                    fontFamily: 'var(--font-header)',
+                    color: 'var(--text-secondary)',
+                    fontWeight: 'bold',
+                    letterSpacing: '1px',
+                    margin: '8px 0 10px 0',
+                    textTransform: 'uppercase',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}>
+                    <span style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--text-secondary)'
+                    }} />
+                    DONE ({doneGroup.length})
+                  </h3>
+                  {doneGroup.map(renderReminderCard)}
                 </div>
               )}
             </div>

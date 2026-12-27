@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useJarvis } from '../context/JarvisContext';
+import { useState, useEffect } from 'react';
+import { useJarvis } from '../context/useJarvis';
 import { 
   Settings as SettingsIcon, 
   User, 
@@ -7,16 +7,17 @@ import {
   Database, 
   Trash2, 
   RefreshCw, 
-  Share2, 
   Cpu, 
   AlertCircle,
   ToggleLeft,
   ToggleRight,
-  GitBranch,
-  Calendar,
-  Layers,
-  Volume2
+  Volume2,
+  Bell,
+  FileText
 } from 'lucide-react';
+import ConfirmButton from './ConfirmButton';
+import { getAiStatus, getNotesStatus } from '../services/api';
+import { alertState, setAlertsWanted } from '../services/alerts';
 
 function IdentityMatrixSection() {
   return (
@@ -72,6 +73,129 @@ function IdentityMatrixSection() {
   );
 }
 
+function AiModelSection() {
+  const [status, setStatus] = useState(null);
+  const [failed, setFailed] = useState(null);
+
+  useEffect(() => {
+    getAiStatus().then(setStatus).catch(err => setFailed(err.message));
+  }, []);
+
+  return (
+    <div className="cyber-panel" style={{
+      backgroundColor: 'rgba(10, 14, 24, 0.3)',
+      borderLeft: '2px solid var(--accent-cyan)',
+      padding: '16px',
+      borderRadius: '4px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '10px',
+      fontSize: '12px',
+      lineHeight: 1.5,
+      color: 'var(--text-secondary)'
+    }}>
+      <h2 style={{
+        fontFamily: 'var(--font-header)',
+        fontSize: '13px',
+        fontWeight: 'bold',
+        letterSpacing: '1px',
+        color: 'var(--accent-cyan)',
+        margin: 0,
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px'
+      }}>
+        <Cpu size={14} />
+        AI MODEL
+      </h2>
+      <p style={{ margin: 0, color: 'var(--text-primary)' }}>
+        {failed || (status ? (status.active ? `Using ${status.active}.` : status.problem) : 'Checking...')}
+      </p>
+      {status && (
+        <ul style={{ margin: 0, paddingLeft: '18px' }}>
+          {status.models.map(model => <li key={model.label}>{model.label}: {model.state}</li>)}
+        </ul>
+      )}
+      <p style={{ margin: 0 }}>
+        Jarvis tries these free models in this order and never uses any other. For a question it answers with AI, it sends
+        your message, your short profile, the last few chat messages and the memories, reminders or readings the answer needs. Greetings, stats,
+        simple reminders and &quot;remember that...&quot; are handled on this computer.
+      </p>
+    </div>
+  );
+}
+
+const ALERT_TEXTS = {
+  on: 'Shows a desktop notification when a reminder is due and this page is in the background.',
+  off: 'Off. Turn it on to get a desktop notification when a reminder is due and this page is in the background.',
+  blocked: 'Your browser blocks notifications for this page. Allow them in the browser\'s site settings, then try again.',
+  unsupported: 'This browser has no desktop notifications.'
+};
+
+function AlertsAndNotesSection() {
+  const [alerts, setAlerts] = useState(alertState);
+  const [notes, setNotes] = useState(null);
+
+  useEffect(() => {
+    getNotesStatus().then(setNotes).catch(() => {});
+  }, []);
+
+  return (
+    <div className="cyber-panel" style={{
+      backgroundColor: 'rgba(10, 14, 24, 0.3)',
+      borderLeft: '2px solid var(--accent-cyan)',
+      padding: '16px',
+      borderRadius: '4px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '14px',
+      fontSize: '12px',
+      lineHeight: 1.5,
+      color: 'var(--text-secondary)'
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+        <div>
+          <h2 style={sectionTitleStyle}><Bell size={14} /> DESKTOP ALERTS</h2>
+          <p role="status" style={{ margin: '4px 0 0 0' }}>{ALERT_TEXTS[alerts]} It works while Jarvis is open in a tab.</p>
+        </div>
+        <button
+          onClick={async () => setAlerts(await setAlertsWanted(alerts !== 'on'))}
+          disabled={alerts === 'unsupported'}
+          role="switch"
+          aria-checked={alerts === 'on'}
+          aria-label="Desktop alerts"
+          className="plain-button"
+          style={{ color: alerts === 'on' ? 'var(--accent-cyan)' : 'var(--text-secondary)', display: 'flex' }}
+        >
+          {alerts === 'on' ? <ToggleRight size={36} /> : <ToggleLeft size={36} />}
+        </button>
+      </div>
+      <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.05)', paddingTop: '14px' }}>
+        <h2 style={sectionTitleStyle}><FileText size={14} /> NOTES SEARCH</h2>
+        <p style={{ margin: '4px 0 0 0' }}>
+          {!notes || notes.folders.length === 0
+            ? 'Off. To let Jarvis search your .md and .txt notes, put the full path of the folder in JARVIS_NOTES_DIRS in jarvis/.env and restart the server.'
+            : `On, read-only, in: ${notes.folders.join('; ')}. ${notes.to_cloud
+              ? 'Matching passages may be sent to the AI model (JARVIS_NOTES_TO_CLOUD is true).'
+              : 'Passages stay on this computer and are never sent to the AI model.'}`}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const sectionTitleStyle = {
+  fontFamily: 'var(--font-header)',
+  fontSize: '13px',
+  fontWeight: 'bold',
+  letterSpacing: '1px',
+  color: 'var(--accent-cyan)',
+  margin: 0,
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px'
+};
+
 function DeveloperModeSection({ isDeveloperMode, setIsDeveloperMode, ttsEnabled, setTtsEnabledPersisted }) {
   return (
     <div className="cyber-panel" style={{
@@ -108,11 +232,14 @@ function DeveloperModeSection({ isDeveloperMode, setIsDeveloperMode, ttsEnabled,
             fontSize: '10px',
             color: 'var(--text-secondary)'
           }}>
-            Enables telemetry panels, latency tracing, and direct A2A event timelines.
+            Shows system readings, step times and the events of each request.
           </p>
         </div>
         <button 
           onClick={() => setIsDeveloperMode(!isDeveloperMode)}
+          role="switch"
+          aria-checked={isDeveloperMode}
+          aria-label="Developer mode"
           style={{
             background: 'none',
             border: 'none',
@@ -154,11 +281,14 @@ function DeveloperModeSection({ isDeveloperMode, setIsDeveloperMode, ttsEnabled,
             fontSize: '10px',
             color: 'var(--text-secondary)'
           }}>
-            JARVIS speaks short responses aloud. Chrome recommended.
+            JARVIS reads its answers aloud. A stop button shows up while it speaks. Chrome recommended.
           </p>
         </div>
         <button 
           onClick={() => setTtsEnabledPersisted(!ttsEnabled)}
+          role="switch"
+          aria-checked={ttsEnabled}
+          aria-label="Voice output"
           style={{
             background: 'none',
             border: 'none',
@@ -173,62 +303,31 @@ function DeveloperModeSection({ isDeveloperMode, setIsDeveloperMode, ttsEnabled,
         </button>
       </div>
 
-      {isDeveloperMode && (
-        <div style={{
-          marginTop: '8px',
-          padding: '12px',
-          backgroundColor: 'rgba(0, 212, 255, 0.03)',
-          border: '1px solid rgba(0, 212, 255, 0.15)',
-          borderRadius: '4px',
-          fontFamily: 'var(--font-mono)',
-          fontSize: '10px',
-          color: 'var(--text-secondary)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>[SYS_STATUS] Event Bus Synchronization:</span>
-            <span style={{ color: 'var(--accent-green)' }}>ONLINE (15 Channels Listeners Active)</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>[SYS_STATUS] MCP stdio Transport:</span>
-            <span style={{ color: 'var(--accent-green)' }}>ACTIVE (mcp_server.py spawned)</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>[SYS_STATUS] Active Threadpool Workers:</span>
-            <span style={{ color: 'var(--text-primary)' }}>ThreadPoolExecutor(max_workers=2)</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>[SYS_STATUS] Memory Deduplication:</span>
-            <span style={{ color: 'var(--text-primary)' }}>ACTIVE (difflib.SequenceMatcher &gt;= 0.85)</span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
-function SessionManagementSection({
-  clearStage,
-  handleClearClick,
-  wipeStage,
-  handleWipeClick,
-  resetStage,
-  handleResetClick,
-  loadDemoData
-}) {
-  const [demoLoadedMsg, setDemoLoadedMsg] = useState('');
+const cardStyle = {
+  border: '1px solid rgba(255, 255, 255, 0.1)',
+  borderRadius: '4px',
+  padding: '12px',
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'space-between',
+  gap: '12px',
+  backgroundColor: 'rgba(10, 14, 24, 0.2)'
+};
 
-  const handleLoadDemo = async () => {
-    const success = await loadDemoData();
-    if (success) {
-      setDemoLoadedMsg('Demo dataset loaded.');
-      setTimeout(() => {
-        setDemoLoadedMsg('');
-      }, 3000);
-    }
+function SessionManagementSection() {
+  const { startNewSession, wipeMemories, wipeDatabase, loadDemoData } = useJarvis();
+  const [result, setResult] = useState(null);
+
+  // The actions return the reason when they fail
+  const run = async (action, message) => {
+    const problem = await action();
+    setResult(problem ? { text: problem, failed: true } : { text: message });
   };
+
   return (
     <div className="cyber-panel" style={{
       backgroundColor: 'rgba(10, 14, 24, 0.3)',
@@ -251,7 +350,7 @@ function SessionManagementSection({
         gap: '8px'
       }}>
         <Database size={14} />
-        SESSION & CORE ACTIONS MATRIX
+        CHAT AND SAVED DATA
       </h2>
       
       <div style={{
@@ -259,366 +358,42 @@ function SessionManagementSection({
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
         gap: '16px'
       }}>
-        {/* Action 1: Clear Chat */}
-        <div style={{
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          borderRadius: '4px',
-          padding: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: '12px',
-          backgroundColor: 'rgba(10, 14, 24, 0.2)'
-        }}>
+        <div style={cardStyle}>
           <div>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-primary)', fontWeight: 'bold' }}>CLEAR CHAT LOG</span>
-            <p style={{ margin: '4px 0 0 0', fontSize: '9px', color: 'var(--text-secondary)' }}>Wipes local web view messaging histories. Stored memories and scheduled agendas are not deleted.</p>
+            <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: 'var(--text-secondary)' }}>Starts a new chat in this browser. Memories, missions and reminders are kept.</p>
           </div>
-          <button
-            onClick={handleClearClick}
-            style={{
-              width: '100%',
-              padding: '8px',
-              backgroundColor: clearStage === 1 ? 'rgba(255, 0, 128, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-              border: clearStage === 1 ? '1px solid var(--accent-pink)' : '1px solid rgba(255, 255, 255, 0.15)',
-              color: clearStage === 1 ? 'var(--accent-pink)' : 'var(--text-primary)',
-              fontSize: '10px',
-              fontFamily: 'var(--font-mono)',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              boxShadow: clearStage === 1 ? 'var(--glow-pink)' : 'none',
-              transition: 'all 0.2s'
-            }}
-          >
-            <Trash2 size={12} />
-            {clearStage === 1 ? 'CONFIRM CLEAR?' : 'CLEAR CHAT'}
-          </button>
+          <ConfirmButton icon={<Trash2 size={12} />} label="CLEAR CHAT" confirmLabel="CONFIRM CLEAR?" onConfirm={() => run(startNewSession, 'New chat started.')} />
         </div>
 
-        {/* Action 2: Wipe database */}
-        <div style={{
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          borderRadius: '4px',
-          padding: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: '12px',
-          backgroundColor: 'rgba(10, 14, 24, 0.2)'
-        }}>
+        <div style={cardStyle}>
           <div>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-primary)', fontWeight: 'bold' }}>WIPE MEMORY DATABASE</span>
-            <p style={{ margin: '4px 0 0 0', fontSize: '9px', color: 'var(--text-secondary)' }}>Clears your stored memory facts. Missions and reminders are not affected.</p>
+            <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: 'var(--text-secondary)' }}>Deletes all saved memories. Missions and reminders are kept. A backup copy stays in data/backups.</p>
           </div>
-          <button
-            onClick={handleWipeClick}
-            style={{
-              width: '100%',
-              padding: '8px',
-              backgroundColor: wipeStage === 1 ? 'rgba(255, 0, 128, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-              border: wipeStage === 1 ? '1px solid var(--accent-pink)' : '1px solid rgba(255, 255, 255, 0.15)',
-              color: wipeStage === 1 ? 'var(--accent-pink)' : 'var(--text-primary)',
-              fontSize: '10px',
-              fontFamily: 'var(--font-mono)',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              boxShadow: wipeStage === 1 ? 'var(--glow-pink)' : 'none',
-              transition: 'all 0.2s'
-            }}
-          >
-            <RefreshCw size={12} />
-            {wipeStage === 1 ? 'CONFIRM WIPE?' : 'WIPE MEMORIES'}
-          </button>
+          <ConfirmButton icon={<RefreshCw size={12} />} label="WIPE MEMORIES" confirmLabel="CONFIRM WIPE?" onConfirm={() => run(wipeMemories, 'Memories deleted. A backup is in data/backups.')} />
         </div>
 
-        {/* Action: Load Demo Data */}
-        <div style={{
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          borderRadius: '4px',
-          padding: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: '12px',
-          backgroundColor: 'rgba(10, 14, 24, 0.2)'
-        }}>
+        <div style={cardStyle}>
           <div>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-primary)', fontWeight: 'bold' }}>LOAD DEMO DATASET</span>
-            <p style={{ margin: '4px 0 0 0', fontSize: '9px', color: 'var(--text-secondary)' }}>Loads the demo context: 6 facts, 1 submit mission, and 3 submission reminders.</p>
+            <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: 'var(--text-secondary)' }}>Replaces all your memories, missions and reminders with demo data: 6 facts, 1 mission and 3 reminders. A backup copy of yours stays in data/backups.</p>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <button
-              onClick={handleLoadDemo}
-              style={{
-                width: '100%',
-                padding: '8px',
-                backgroundColor: 'rgba(0, 212, 255, 0.08)',
-                border: '1px solid rgba(0, 212, 255, 0.3)',
-                color: 'var(--accent-cyan)',
-                fontSize: '10px',
-                fontFamily: 'var(--font-mono)',
-                fontWeight: 'bold',
-                cursor: 'pointer',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                boxShadow: '0 0 10px rgba(0, 212, 255, 0.1)',
-                transition: 'all 0.2s'
-              }}
-            >
-              <Database size={12} />
-              LOAD DEMO DATA
-            </button>
-            {demoLoadedMsg && (
-              <div style={{
-                fontSize: '9px',
-                color: 'var(--accent-cyan)',
-                fontFamily: 'var(--font-mono)',
-                textAlign: 'center',
-                marginTop: '4px',
-                animation: 'fadeIn 0.3s ease'
-              }}>
-                {demoLoadedMsg}
-              </div>
-            )}
-          </div>
+          <ConfirmButton icon={<Database size={12} />} label="LOAD DEMO DATA" confirmLabel="REPLACE MY DATA?" onConfirm={() => run(loadDemoData, 'Demo data loaded. A backup of your data is in data/backups.')} />
         </div>
 
-        {/* Action 3: Complete Reset */}
-        <div style={{
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          borderRadius: '4px',
-          padding: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: '12px',
-          backgroundColor: 'rgba(10, 14, 24, 0.2)'
-        }}>
+        <div style={cardStyle}>
           <div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-primary)', fontWeight: 'bold' }}>FULL COGNITIVE RESET</span>
-            <p style={{ margin: '4px 0 0 0', fontSize: '9px', color: 'var(--text-secondary)' }}>Wipes local messaging history and calls the backend session clear endpoints in a single operation.</p>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-primary)', fontWeight: 'bold' }}>DELETE EVERYTHING</span>
+            <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: 'var(--text-secondary)' }}>Deletes the chat and all memories, missions, reminders and activity traces. A backup copy stays in data/backups, without the traces.</p>
           </div>
-          <button
-            onClick={handleResetClick}
-            style={{
-              width: '100%',
-              padding: '8px',
-              backgroundColor: resetStage === 1 ? 'rgba(255, 0, 128, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-              border: resetStage === 1 ? '1px solid var(--accent-pink)' : '1px solid rgba(255, 255, 255, 0.15)',
-              color: resetStage === 1 ? 'var(--accent-pink)' : 'var(--text-primary)',
-              fontSize: '10px',
-              fontFamily: 'var(--font-mono)',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              boxShadow: resetStage === 1 ? 'var(--glow-pink)' : 'none',
-              transition: 'all 0.2s'
-            }}
-          >
-            <AlertCircle size={12} />
-            {resetStage === 1 ? 'CONFIRM RESET?' : 'RESET CONVERSATION'}
-          </button>
+          <ConfirmButton icon={<AlertCircle size={12} />} label="DELETE EVERYTHING" confirmLabel="CONFIRM DELETE?" onConfirm={() => run(wipeDatabase, 'Everything was deleted. A backup is in data/backups.')} />
         </div>
       </div>
-    </div>
-  );
-}
 
-function IntegrationsSection() {
-  const { addTimelineEvent } = useJarvis();
-  const [githubConnected, setGithubConnected] = useState(() => {
-    return localStorage.getItem('jarvis_int_github') === 'true';
-  });
-  const [notionConnected, setNotionConnected] = useState(() => {
-    return localStorage.getItem('jarvis_int_notion') === 'true';
-  });
-  const [calendarConnected, setCalendarConnected] = useState(() => {
-    return localStorage.getItem('jarvis_int_calendar') === 'true';
-  });
-
-  const toggleGithub = () => {
-    const nextVal = !githubConnected;
-    setGithubConnected(nextVal);
-    localStorage.setItem('jarvis_int_github', String(nextVal));
-    if (nextVal) {
-      addTimelineEvent('system', 'GitHub integration queued for v2. Roadmap feature activated.');
-    } else {
-      addTimelineEvent('system', 'GitHub integration deactivated.');
-    }
-  };
-
-  const toggleNotion = () => {
-    const nextVal = !notionConnected;
-    setNotionConnected(nextVal);
-    localStorage.setItem('jarvis_int_notion', String(nextVal));
-    if (nextVal) {
-      addTimelineEvent('system', 'Notion workspace sync queued for v2. Roadmap feature activated.');
-    } else {
-      addTimelineEvent('system', 'Notion workspace connection terminated.');
-    }
-  };
-
-  const toggleCalendar = () => {
-    const nextVal = !calendarConnected;
-    setCalendarConnected(nextVal);
-    localStorage.setItem('jarvis_int_calendar', String(nextVal));
-    if (nextVal) {
-      addTimelineEvent('system', 'Google Calendar integration queued for v2. Roadmap feature activated.');
-    } else {
-      addTimelineEvent('system', 'Google Calendar connection closed.');
-    }
-  };
-
-  return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '8px'
-    }}>
-      <h2 style={{
-        fontFamily: 'var(--font-header)',
-        fontSize: '13px',
-        fontWeight: 'bold',
-        letterSpacing: '1px',
-        color: 'var(--text-primary)',
-        margin: 0,
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px'
-      }}>
-        <Share2 size={14} style={{ color: 'var(--accent-cyan)' }} />
-        INTEGRATIONS MATRIX
-      </h2>
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-        gap: '12px'
-      }}>
-        {/* Tile 1: GitHub */}
-        <div 
-          onClick={toggleGithub}
-          style={{
-            border: githubConnected ? '1px solid var(--accent-cyan)' : '1px dashed rgba(255, 255, 255, 0.15)',
-            borderRadius: '4px',
-            padding: '16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            backgroundColor: githubConnected ? 'rgba(0, 212, 255, 0.04)' : 'rgba(255, 255, 255, 0.02)',
-            opacity: githubConnected ? 1 : 0.5,
-            position: 'relative',
-            cursor: 'pointer',
-            boxShadow: githubConnected ? '0 0 12px rgba(0, 212, 255, 0.1)' : 'none',
-            transition: 'all 0.3s ease'
-          }}
-        >
-          <div style={{
-            position: 'absolute',
-            top: '12px',
-            right: '12px',
-            fontSize: '8px',
-            fontFamily: 'var(--font-mono)',
-            backgroundColor: githubConnected ? 'rgba(0, 255, 159, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-            color: githubConnected ? 'var(--accent-green)' : 'rgba(255, 255, 255, 0.6)',
-            padding: '2px 6px',
-            borderRadius: '2px',
-            fontWeight: 'bold',
-            border: githubConnected ? '1px solid rgba(0, 255, 159, 0.3)' : 'none'
-          }}>{githubConnected ? 'ENABLED (PLANNED)' : 'UNAVAILABLE'}</div>
-          <GitBranch size={16} style={{ color: githubConnected ? 'var(--accent-cyan)' : 'var(--text-secondary)' }} />
-          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 'bold', color: githubConnected ? 'var(--accent-cyan)' : 'var(--text-secondary)' }}>GitHub Integration</span>
-          <span style={{ fontSize: '9px', color: githubConnected ? 'var(--text-primary)' : 'rgba(255, 255, 255, 0.4)' }}>Track code commits, repository telemetry, and active mission updates.</span>
-        </div>
-
-        {/* Tile 2: Notion */}
-        <div 
-          onClick={toggleNotion}
-          style={{
-            border: notionConnected ? '1px solid var(--accent-pink)' : '1px dashed rgba(255, 255, 255, 0.15)',
-            borderRadius: '4px',
-            padding: '16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            backgroundColor: notionConnected ? 'rgba(255, 0, 128, 0.04)' : 'rgba(255, 255, 255, 0.02)',
-            opacity: notionConnected ? 1 : 0.5,
-            position: 'relative',
-            cursor: 'pointer',
-            boxShadow: notionConnected ? '0 0 12px rgba(255, 0, 128, 0.1)' : 'none',
-            transition: 'all 0.3s ease'
-          }}
-        >
-          <div style={{
-            position: 'absolute',
-            top: '12px',
-            right: '12px',
-            fontSize: '8px',
-            fontFamily: 'var(--font-mono)',
-            backgroundColor: notionConnected ? 'rgba(0, 255, 159, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-            color: notionConnected ? 'var(--accent-green)' : 'rgba(255, 255, 255, 0.6)',
-            padding: '2px 6px',
-            borderRadius: '2px',
-            fontWeight: 'bold',
-            border: notionConnected ? '1px solid rgba(0, 255, 159, 0.3)' : 'none'
-          }}>{notionConnected ? 'ENABLED (PLANNED)' : 'UNAVAILABLE'}</div>
-          <Layers size={16} style={{ color: notionConnected ? 'var(--accent-pink)' : 'var(--text-secondary)' }} />
-          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 'bold', color: notionConnected ? 'var(--accent-pink)' : 'var(--text-secondary)' }}>Notion Workspace</span>
-          <span style={{ fontSize: '9px', color: notionConnected ? 'var(--text-primary)' : 'rgba(255, 255, 255, 0.4)' }}>Sync note databases, project requirements documents, and specs seamlessly.</span>
-        </div>
-
-        {/* Tile 3: Google Calendar */}
-        <div 
-          onClick={toggleCalendar}
-          style={{
-            border: calendarConnected ? '1px solid var(--accent-green)' : '1px dashed rgba(255, 255, 255, 0.15)',
-            borderRadius: '4px',
-            padding: '16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            backgroundColor: calendarConnected ? 'rgba(0, 255, 159, 0.04)' : 'rgba(255, 255, 255, 0.02)',
-            opacity: calendarConnected ? 1 : 0.5,
-            position: 'relative',
-            cursor: 'pointer',
-            boxShadow: calendarConnected ? '0 0 12px rgba(0, 255, 159, 0.1)' : 'none',
-            transition: 'all 0.3s ease'
-          }}
-        >
-          <div style={{
-            position: 'absolute',
-            top: '12px',
-            right: '12px',
-            fontSize: '8px',
-            fontFamily: 'var(--font-mono)',
-            backgroundColor: calendarConnected ? 'rgba(0, 255, 159, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-            color: calendarConnected ? 'var(--accent-green)' : 'rgba(255, 255, 255, 0.6)',
-            padding: '2px 6px',
-            borderRadius: '2px',
-            fontWeight: 'bold',
-            border: calendarConnected ? '1px solid rgba(0, 255, 159, 0.3)' : 'none'
-          }}>{calendarConnected ? 'ENABLED (PLANNED)' : 'UNAVAILABLE'}</div>
-          <Calendar size={16} style={{ color: calendarConnected ? 'var(--accent-green)' : 'var(--text-secondary)' }} />
-          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 'bold', color: calendarConnected ? 'var(--accent-green)' : 'var(--text-secondary)' }}>Google Calendar</span>
-          <span style={{ fontSize: '9px', color: calendarConnected ? 'var(--text-primary)' : 'rgba(255, 255, 255, 0.4)' }}>Automate reminders scheduling and synchronize daily tasks with real calendar logs.</span>
-        </div>
-      </div>
+      <p role="status" style={{ margin: 0, fontSize: '12px', color: result?.failed ? 'var(--accent-orange)' : 'var(--accent-green)' }}>
+        {result?.text}
+      </p>
     </div>
   );
 }
@@ -640,7 +415,6 @@ function SystemBuildInfoSection() {
         <span>JARVIS CORE ENGINE v2.0.0</span>
       </div>
       <span>GOOGLE ADK 2.0 WORKFLOW RUNTIME</span>
-      <span>BUILD: JUNE 27, 2026</span>
     </div>
   );
 }
@@ -649,72 +423,9 @@ export default function SettingsView() {
   const { 
     isDeveloperMode, 
     setIsDeveloperMode, 
-    clearChat, 
-    wipeMemories, 
-    loadDemoData,
-    resetConversation,
     ttsEnabled,
     setTtsEnabledPersisted
   } = useJarvis();
-
-  // Reset stage
-  const [resetStage, setResetStage] = useState(0); // 0 = idle, 1 = confirm
-  const resetTimerRef = useRef(null);
-
-  // Wipe stage
-  const [wipeStage, setWipeStage] = useState(0); // 0 = idle, 1 = confirm
-  const wipeTimerRef = useRef(null);
-
-  // Clear chat log stage
-  const [clearStage, setClearStage] = useState(0); // 0 = idle, 1 = confirm
-  const clearTimerRef = useRef(null);
-
-  const handleResetClick = () => {
-    if (resetStage === 0) {
-      setResetStage(1);
-      resetTimerRef.current = setTimeout(() => {
-        setResetStage(0);
-      }, 4000);
-    } else {
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-      resetConversation();
-      setResetStage(0);
-    }
-  };
-
-  const handleWipeClick = async () => {
-    if (wipeStage === 0) {
-      setWipeStage(1);
-      wipeTimerRef.current = setTimeout(() => {
-        setWipeStage(0);
-      }, 4000);
-    } else {
-      if (wipeTimerRef.current) clearTimeout(wipeTimerRef.current);
-      await wipeMemories();
-      setWipeStage(0);
-    }
-  };
-
-  const handleClearClick = () => {
-    if (clearStage === 0) {
-      setClearStage(1);
-      clearTimerRef.current = setTimeout(() => {
-        setClearStage(0);
-      }, 4000);
-    } else {
-      if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
-      clearChat();
-      setClearStage(0);
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-      if (wipeTimerRef.current) clearTimeout(wipeTimerRef.current);
-      if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
-    };
-  }, []);
 
   return (
     <div style={{
@@ -774,6 +485,10 @@ export default function SettingsView() {
       }}>
         <IdentityMatrixSection />
 
+        <AiModelSection />
+
+        <AlertsAndNotesSection />
+
         <DeveloperModeSection 
           isDeveloperMode={isDeveloperMode} 
           setIsDeveloperMode={setIsDeveloperMode} 
@@ -781,17 +496,7 @@ export default function SettingsView() {
           setTtsEnabledPersisted={setTtsEnabledPersisted}
         />
 
-        <SessionManagementSection 
-          clearStage={clearStage}
-          handleClearClick={handleClearClick}
-          wipeStage={wipeStage}
-          handleWipeClick={handleWipeClick}
-          resetStage={resetStage}
-          handleResetClick={handleResetClick}
-          loadDemoData={loadDemoData}
-        />
-
-        <IntegrationsSection />
+        <SessionManagementSection />
 
         <SystemBuildInfoSection />
       </div>

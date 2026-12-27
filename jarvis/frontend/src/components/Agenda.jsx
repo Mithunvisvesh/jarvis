@@ -1,21 +1,10 @@
-import React, { useState } from 'react';
-import { useJarvis } from '../context/JarvisContext';
+import { useJarvis } from '../context/useJarvis';
+import { useReminderForm } from '../context/useReminderForm';
 import { Calendar, Plus, Clock, CheckCircle2, Circle, Trash2 } from 'lucide-react';
 
 export default function Agenda() {
-  const { reminders, addReminder, toggleReminder, removeReminder } = useJarvis();
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [text, setText] = useState('');
-  const [time, setTime] = useState('');
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    addReminder(text, time);
-    setText('');
-    setTime('');
-    setShowAddForm(false);
-  };
+  const { reminders, toggleReminder, removeReminder } = useJarvis();
+  const form = useReminderForm();
 
   return (
     <div style={{
@@ -47,10 +36,11 @@ export default function Agenda() {
         </div>
         
         <button 
-          onClick={() => setShowAddForm(!showAddForm)}
+          onClick={form.toggle}
+          aria-label="Add a reminder"
+          aria-expanded={form.isOpen}
           style={{
             background: 'none',
-            border: 'none',
             color: 'var(--accent-cyan)',
             cursor: 'pointer',
             display: 'flex',
@@ -75,8 +65,8 @@ export default function Agenda() {
       </div>
 
       {/* Add Reminder Form */}
-      {showAddForm && (
-        <form onSubmit={handleSubmit} className="cyber-panel" style={{
+      {form.isOpen && (
+        <form onSubmit={form.submit} className="cyber-panel" style={{
           padding: '10px',
           borderRadius: '4px',
           display: 'flex',
@@ -87,8 +77,9 @@ export default function Agenda() {
           <input 
             type="text"
             placeholder="Reminder task..."
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            value={form.text}
+            aria-label="What to remind you about"
+            onChange={(e) => form.setText(e.target.value)}
             required
             style={{
               background: 'rgba(0, 0, 0, 0.5)',
@@ -105,8 +96,9 @@ export default function Agenda() {
             <input 
               type="text"
               placeholder="e.g. 10:00 AM"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
+              value={form.time}
+              aria-label="When"
+              onChange={(e) => form.setTime(e.target.value)}
               style={{
                 background: 'rgba(0, 0, 0, 0.5)',
                 border: '1px solid rgba(0, 212, 255, 0.2)',
@@ -133,6 +125,7 @@ export default function Agenda() {
               QUEUE
             </button>
           </div>
+          <p role="alert" style={{ margin: 0, fontSize: '12px', color: 'var(--accent-orange)' }}>{form.problem}</p>
         </form>
       )}
 
@@ -161,14 +154,14 @@ export default function Agenda() {
             <div 
               key={rem.id}
               className="cyber-panel"
-              onClick={() => toggleReminder(rem.id)}
               style={{
                 padding: '10px',
                 borderRadius: '4px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                cursor: 'pointer',
+                flexWrap: 'wrap',
+                gap: '6px',
                 opacity: rem.completed ? 0.6 : 1,
                 borderLeft: rem.completed 
                   ? '3px solid var(--text-dark)' 
@@ -176,7 +169,13 @@ export default function Agenda() {
                 transition: 'all 0.2s ease'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, overflow: 'hidden' }}>
+              <button
+                onClick={() => toggleReminder(rem.id)}
+                aria-pressed={rem.completed}
+                title={rem.completed ? 'Open again' : 'Mark as done'}
+                className="plain-button"
+                style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 150px', overflow: 'hidden' }}
+              >
                 <span style={{ color: rem.completed ? 'var(--text-dark)' : 'var(--accent-cyan)', display: 'flex', alignItems: 'center' }}>
                   {rem.completed ? <CheckCircle2 size={13} /> : <Circle size={13} />}
                 </span>
@@ -190,7 +189,7 @@ export default function Agenda() {
                 }}>
                   {rem.text}
                 </span>
-              </div>
+              </button>
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -208,10 +207,8 @@ export default function Agenda() {
                   {rem.time}
                 </div>
                 <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    removeReminder(rem.id);
-                  }}
+                  onClick={() => removeReminder(rem.id)}
+                  aria-label={`Delete: ${rem.text}`}
                   style={{
                     background: 'none',
                     border: 'none',

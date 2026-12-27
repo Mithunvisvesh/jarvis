@@ -1,13 +1,12 @@
-import os
-import json
 import uuid
 from datetime import datetime
-from app.memory_store import ensure_data_dir, FACTS_FILE, MISSIONS_FILE
-from app.reminder_store import REMINDERS_FILE
+from app.memory_store import save_memory, save_missions
+from app.reminder_store import save_reminders
+from app.storage import backup_stores
 
 def load_demo_data() -> dict:
-    # 1. Call ensure_data_dir() from app.memory_store before writing
-    ensure_data_dir()
+    # 1. Keep a copy of the data that the demo is about to replace
+    backup = backup_stores("before-demo")
     
     now_iso = datetime.now().isoformat()
     
@@ -65,24 +64,21 @@ def load_demo_data() -> dict:
     reminders_data = [
         {
             "title": "Record JARVIS demo video",
-            "time": "02:00 PM",
+            "time": "14:00",
             "type": "one-time",
-            "day": None,
-            "completed": False
+            "day": None
         },
         {
             "title": "Final submission review",
-            "time": "10:00 AM",
+            "time": "10:00",
             "type": "one-time",
-            "day": None,
-            "completed": False
+            "day": None
         },
         {
             "title": "Submit to Kaggle",
-            "time": "11:59 PM",
+            "time": "23:59",
             "type": "one-time",
-            "day": None,
-            "completed": False
+            "day": None
         }
     ]
     reminders_payload = []
@@ -93,22 +89,18 @@ def load_demo_data() -> dict:
             "time": r["time"],
             "type": r["type"],
             "day": r["day"],
-            "completed": r["completed"],
-            "created_at": now_iso
+            "created_at": now_iso,
+            "status": "pending"
         })
         
     # Write to files
-    with open(FACTS_FILE, "w", encoding="utf-8") as f:
-        json.dump(facts_payload, f, indent=2, ensure_ascii=False)
-        
-    with open(MISSIONS_FILE, "w", encoding="utf-8") as f:
-        json.dump(missions_payload, f, indent=2, ensure_ascii=False)
-        
-    with open(REMINDERS_FILE, "w", encoding="utf-8") as f:
-        json.dump(reminders_payload, f, indent=2, ensure_ascii=False)
-        
+    save_memory(facts_payload)
+    save_missions(missions_payload)
+    save_reminders(reminders_payload)
+
     return {
         "status": "success",
+        "backup": backup is not None,
         "loaded": {
             "facts": len(facts_list),
             "missions": len(missions_payload),

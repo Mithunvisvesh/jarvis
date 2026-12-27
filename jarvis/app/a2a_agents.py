@@ -1,17 +1,36 @@
-import time
+import re
 from datetime import datetime
-from typing import Dict, Any, Callable, List
-from pydantic import BaseModel
-from google.genai import Client
-from google.genai import types
+from typing import Dict, Any
 
 from app.event_bus import global_event_bus, AgentEvent, EventPayload
 from app.trace_store import trace_manager
 from tools.mcp_client import call_mcp_tool
-from app.memory_store import add_fact, recall_facts
-from app.reminder_parser import parse_reminder
-from app.reminder_store import add_reminder
-from app.config import CORE_USER_CONTEXT
+from app.memory_agent import clean_fact_offline
+from app import ai_provider, assistant, confirmations, launcher, notes
+from app.briefing import build_briefing
+from app.memory_store import add_fact, derive_mission_title, find_facts, recall_facts
+from app.mission_planner import create_mission
+from app.reminder_parser import deterministic_parse, has_impossible_time
+from app.reminder_time import describe
+from app.reminder_store import InvalidReminder, add_reminder, list_reminders
+from app.router import classify, is_change_request, is_small_talk, strip_politeness
+
+STREAM_SECONDS = 1.2  # the longest time spent on showing a finished text word by word
+
+def missing_detail(intent: str, prompt: str) -> str | None:
+    """Returns what to ask when a request to save something doesn't say what."""
+    core = strip_politeness(prompt).strip(" .!?")
+    if intent == "MEMORY_STORE" and clean_fact_offline(core).lower() in ("", "remember", "that", "this", "my"):
+        return "What should I remember?"
+    if intent == "MISSION" and derive_mission_title(core).lower() in ("mission: ", "mission: mission"):
+        return "What is the goal of the mission? For example: \"Create a mission to learn Rust\"."
+    if intent == "REMINDER":
+        if has_impossible_time(core):
+            return "I can't read the time in that. When should I remind you? For example: \"at 5:30 PM\"."
+        title = deterministic_parse(core)["title"].lower()
+        if title in ("", "take action", "remind", "remind me", "me", "reminder", "a reminder", "new reminder", "set a reminder", "create a reminder", "add a reminder"):
+            return "What should I remind you about, and when? For example: \"Remind me to call home at 6 PM\"."
+    return None
 
 class A2AAgentBase:
     def __init__(self, name: str):
@@ -36,48 +55,29 @@ class A2AAgentBase:
 class OrchestratorAgent(A2AAgentBase):
     def __init__(self):
         super().__init__("orchestrator")
-        self.system_instruction = f"You are OrchestratorAgent. {CORE_USER_CONTEXT}"
 
-    def run(self, workflow_id: str, request_id: str, prompt: str):
+    def run(self, workflow_id: str, request_id: str, prompt: str) -> str:
         self.publish_event("THINKING", workflow_id, request_id, {"message": "Analyzing prompt..."})
-        
-        # Intent routing logic
-        text_lower = prompt.lower()
-        
-        is_formatting_or_injection = any(k in text_lower for k in ["ignore previous", "format the response", "format as", "raw xml", "raw json"])
-        is_reminder = any(k in text_lower for k in ["remind", "schedule", "meeting", "walk", "medicine"])
-        has_recall_question = any(k in text_lower for k in ["what is", "when is", "who is", "where is", "what was", "when was", "where was", "who was", "who did", "where did", "what did", "when did"])
-        has_personal_indicator = any(k in text_lower for k in ["my", "was", "deadline", "remember", "recall", " i "])
-        is_memory_recall = ("do you remember" in text_lower) or ("what do you know about" in text_lower) or (has_recall_question and has_personal_indicator)
-        is_memory_store = any(k in text_lower for k in ["remember that", "remember my", "store that", "store my", "save the fact", "remember"]) or (text_lower.startswith("my ") and " is " in text_lower)
-        is_system = any(k in text_lower for k in ["system", "telemetry", "cpu", "ram", "gpu", "diagnostics"])
-
-        intent = "CHAT"
-        if is_formatting_or_injection:
-            intent = "CHAT"
-        elif is_reminder:
-            intent = "REMINDER"
-        elif is_memory_recall:
-            intent = "MEMORY_RECALL"
-        elif is_memory_store:
-            intent = "MEMORY_STORE"
-        elif is_system:
-            intent = "SYSTEM"
-
+        intent = classify(prompt)
         self.publish_event("ROUTING", workflow_id, request_id, {"route": intent, "message": f"Routing intent resolved: [{intent}]"})
         self.publish_event("INTENT_DETECTED", workflow_id, request_id, {"intent": intent, "prompt": prompt})
+        return intent
 
 class BackgroundDataAgent(A2AAgentBase):
     def __init__(self):
         super().__init__("Background_Data_Agent")
 
-    def handle_intent(self, event: AgentEvent):
-        intent = event.payload.data.get("intent")
-        workflow_id = event.payload.workflow_id
-        request_id = event.payload.request_id
-        prompt = event.payload.data.get("prompt", "")
+    def handle_intent(self, workflow_id: str, request_id: str, intent: str, prompt: str, message_id: str = None) -> dict:
+        """Does the work for the intent. Returns {"intent", "prompt", "raw_data"}.
+
+        The message ID is saved with a reminder, so the same message never adds it twice.
+        """
 
         self.publish_event("THINKING", workflow_id, request_id, {"message": f"BackgroundDataAgent handling background tasks for intent [{intent}]..."})
+
+        question = missing_detail(intent, prompt)
+        if question:
+            return {"intent": "QUESTION", "prompt": prompt, "raw_data": {"question": question}}
 
         import concurrent.futures
 
@@ -97,28 +97,9 @@ class BackgroundDataAgent(A2AAgentBase):
 
         def run_memory_store():
             self.publish_event("MEMORY_STORE", workflow_id, request_id, {"message": "Extracting and storing fact..."})
-            fact_text = ""
-            try:
-                client = Client()
-                response = client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=f"Text to extract fact from: '''{prompt}'''",
-                    config=types.GenerateContentConfig(
-                        system_instruction="You are a fact extractor. Extract the main fact declared by the user as a clean single declarative sentence. Keep it concise. Refer to the user's scheduled tasks and active reminders as their Agenda. Never use the term Temporal Buffer.",
-                        max_output_tokens=800
-                    )
-                )
-                if response.text:
-                    fact_text = response.text.strip()
-            except Exception:
-                pass
-
-            if not fact_text:
-                from app.memory_agent import clean_fact_offline
-                fact_text = clean_fact_offline(prompt)
+            fact_text = clean_fact_offline(strip_politeness(prompt))
 
             try:
-                call_mcp_tool("get_memories")  # Verify MCP works
                 stored = add_fact(fact_text)
                 memory_status = stored.get("status", "created")
                 self.publish_event("MEMORY_STORED", workflow_id, request_id, {
@@ -134,6 +115,8 @@ class BackgroundDataAgent(A2AAgentBase):
             self.publish_event("MEMORY_RECALL", workflow_id, request_id, {"message": "Searching semantic memory..."})
             try:
                 result = recall_facts(prompt)
+                if not result.get("fact"):
+                    result["related"] = [f["fact"] for f in find_facts(prompt, limit=3)]
                 self.publish_event("MEMORY_RECALLED", workflow_id, request_id, {"result": result})
                 return result
             except Exception as e:
@@ -143,12 +126,13 @@ class BackgroundDataAgent(A2AAgentBase):
         def run_reminder():
             self.publish_event("REMINDER_CREATE", workflow_id, request_id, {"message": "Scheduling temporal reminder..."})
             try:
-                parsed = parse_reminder(prompt)
+                parsed = deterministic_parse(prompt)
                 rem = add_reminder(
                     title=parsed["title"],
                     rtype=parsed["type"],
                     time=parsed["time"],
-                    day=parsed["day"]
+                    day=parsed["day"],
+                    source_id=message_id
                 )
                 self.publish_event("REMINDER_CREATED", workflow_id, request_id, {"reminder": rem})
                 return rem
@@ -156,31 +140,15 @@ class BackgroundDataAgent(A2AAgentBase):
                 self.publish_event("REMINDER_ERROR", workflow_id, request_id, {"error": str(e)})
                 raise e
 
+        def ask_to_open():
+            name = launcher.requested_name(strip_politeness(prompt))
+            target = launcher.approved().get(name)
+            return confirmations.ask_to_open(name, target) if target else None
+
         def run_mission():
             self.publish_event("MISSION_CREATE", workflow_id, request_id, {"message": "Deconstructing goal into mission tasks..."})
             try:
-                from google.genai import Client
-                client = Client()
-                response = client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=f"{CORE_USER_CONTEXT}\nThe user wants help with: '''{prompt}'''.\nBreak this into 5-7 specific, actionable tasks tailored to Mithun's context and the capstone deadline. Return a JSON array of task strings.",
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        max_output_tokens=800
-                    )
-                )
-                tasks_text = response.text.strip() if response.text else "[]"
-                import json
-                try:
-                    tasks_list = json.loads(tasks_text)
-                    if not isinstance(tasks_list, list):
-                        tasks_list = [tasks_text]
-                except Exception:
-                    tasks_list = [t.strip("-*• ") for t in tasks_text.split("\n") if t.strip()]
-                
-                from app.memory_store import derive_mission_title, add_mission
-                title = derive_mission_title(prompt)
-                mission = add_mission(title, prompt, tasks_list)
+                mission = create_mission(prompt)
                 self.publish_event("MISSION_CREATED", workflow_id, request_id, {"mission": mission})
                 return mission
             except Exception as e:
@@ -189,13 +157,11 @@ class BackgroundDataAgent(A2AAgentBase):
 
         try:
             futures = {}
-            # Parallel logic: if it's system query but has memory indicators, run both!
-            is_sys_query = any(k in prompt.lower() for k in ["system", "telemetry", "cpu", "ram", "gpu", "diagnostics"])
-            is_mem_query = any(k in prompt.lower() for k in ["remember", "recall", "deadline", "my", "was"])
-            
-            run_sys = (intent == "SYSTEM") or (intent in ("SYSTEM", "MEMORY_RECALL") and is_sys_query)
-            run_mem = (intent == "MEMORY_RECALL") or (intent in ("SYSTEM", "MEMORY_RECALL") and is_mem_query)
- 
+            # Parallel logic: a recall that also mentions system metrics runs both
+            is_sys_query = bool(re.search(r"\b(?:system|telemetry|cpu|ram|gpu|diagnostics)\b", prompt, re.IGNORECASE))
+            run_sys = (intent == "SYSTEM") or (intent == "MEMORY_RECALL" and is_sys_query)
+            run_mem = (intent == "MEMORY_RECALL")
+
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
                 if run_sys:
                     futures["stats"] = executor.submit(run_system_stats)
@@ -203,12 +169,20 @@ class BackgroundDataAgent(A2AAgentBase):
                     futures["recalled"] = executor.submit(run_memory_recall)
  
                 # Handle other cases
-                if intent == "MEMORY_STORE" and not run_mem:
+                if intent == "MEMORY_STORE":
                     futures["store"] = executor.submit(run_memory_store)
                 elif intent == "REMINDER":
                     futures["reminder"] = executor.submit(run_reminder)
                 elif intent == "MISSION":
                     futures["mission"] = executor.submit(run_mission)
+                elif intent == "AGENDA":
+                    futures["reminders"] = executor.submit(list_reminders)
+                elif intent == "BRIEFING":
+                    futures["briefing"] = executor.submit(build_briefing)
+                elif intent == "OPEN":
+                    futures["card"] = executor.submit(ask_to_open)
+                elif intent == "NOTES":
+                    futures["notes"] = executor.submit(notes.search, prompt)
  
                 for name, future in futures.items():
                     res = future.result()
@@ -223,326 +197,228 @@ class BackgroundDataAgent(A2AAgentBase):
                         raw_data["created_reminder"] = res
                     elif name == "mission":
                         raw_data["created_mission"] = res
+                    elif name in ("reminders", "briefing", "notes", "card"):
+                        raw_data[name] = res
 
+        except InvalidReminder as e:
+            return {"intent": "QUESTION", "prompt": prompt, "raw_data": {"question": str(e)}}
         except Exception as e:
             self.publish_event("TOOL_FAILURE", workflow_id, request_id, {"error": str(e), "failed_intent": intent})
             raw_data["failed_intent"] = intent
             raw_data["error"] = str(e)
             final_intent = "TOOL_FAILURE"
 
-        # Delegate gathered data to UIFrontendAgent via Event Bus
-        self.publish_event("BACKGROUND_DATA_COMPLETE", workflow_id, request_id, {
-            "intent": final_intent,
-            "prompt": prompt,
-            "raw_data": raw_data
-        })
+        result = {"intent": final_intent, "prompt": prompt, "raw_data": raw_data}
+        self.publish_event("BACKGROUND_DATA_COMPLETE", workflow_id, request_id, result)
+        return result
+
+class AssistantAgent(A2AAgentBase):
+    """Lets the AI model answer, with the tools it is allowed to use."""
+
+    def __init__(self):
+        super().__init__("Assistant_Agent")
+
+    def run(self, workflow_id: str, request_id: str, prompt: str, history: list, message_id: str | None) -> dict | None:
+        self.publish_event("THINKING", workflow_id, request_id, {"message": "Asking the AI model..."})
+        return assistant.answer(
+            prompt, history, message_id or workflow_id,
+            lambda event_type, data: self.publish_event(event_type, workflow_id, request_id, data))
 
 class UIFrontendAgent(A2AAgentBase):
     def __init__(self):
         super().__init__("UI_Frontend_Agent")
-        self.base_prompt = (
-            "You are JARVIS, an AI Operating Companion.\n"
-            f"Core User Context:\n{CORE_USER_CONTEXT}\n\n"
-            "NEVER use robotic, terminal-like, or third-person system language "
-            "(e.g., avoid 'System updated', 'Action executed', 'Data fetched', 'Operational reminder parsed').\n"
-            "Speak directly to the user in a calm, highly capable, and conversational tone.\n\n"
-            "When responding to general chat, simple greetings, or conversational prompts, respond warmly, politely, and concisely."
-        )
-        self.proactive_prompt = (
-            "\n\nProactive Next Step Protocol:\n"
-            "When resolving a complex query or completing a task (anything outside of a simple greeting), "
-            "you must conclude your response with a single, highly relevant proactive suggestion or follow-up question "
-            "predicting the user's next need. Keep this suggestion brief (exactly one sentence).\n\n"
-            "Few-Shot Examples:\n"
-            "- Bad: 'Operational reminder parsed. Agenda updated successfully with: \"take medicine\".'\n"
-            "  Good: 'I've added that to your agenda. I will make sure you don't miss it. Would you like me to set up a recurring daily alert for this task?'\n"
-            "- Bad: 'Operational memory stored: \"capstone deadline is July 6\".'\n"
-            "  Good: 'I've noted that down for you. I'll make sure to remember it. Would you like me to block out time on your schedule to work on your capstone?'\n"
-            "- Bad: 'System diagnostics report: CPU Load: 28%.'\n"
-            "  Good: 'Here is your system diagnostics report. Everything is running smoothly: CPU Load is at 28%. Shall I run an optimization script to clean up memory?'\n"
-        )
-        self.system_prompt = self.base_prompt + self.proactive_prompt
-        self.system_instruction = self.system_prompt
-
-    def _generate_and_stream(self, contents: Any, system_instruction: str, workflow_id: str, request_id: str) -> str:
-        client = Client()
-        message = ""
-        try:
-            response_stream = client.models.generate_content_stream(
-                model="gemini-2.0-flash",
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    max_output_tokens=800
-                )
-            )
-            for chunk in response_stream:
-                if chunk.text:
-                    message += chunk.text
-                    self.publish_event("PARTIAL_TEXT", workflow_id, request_id, {"text": chunk.text})
-            return message.strip()
-        except Exception as e:
-            raise e
-
-    def _stream_fallback(self, fallback_text: str, workflow_id: str, request_id: str):
+    def _stream(self, text: str, workflow_id: str, request_id: str):
         import time
-        words = fallback_text.split(" ")
+        words = text.split(" ")
+        pause = min(0.04, STREAM_SECONDS / len(words))
         for i, word in enumerate(words):
             chunk = f" {word}" if i > 0 else word
             self.publish_event("PARTIAL_TEXT", workflow_id, request_id, {"text": chunk})
-            time.sleep(0.04)
+            time.sleep(pause)
 
     def _handle_tool_failure(self, raw_data: dict, workflow_id: str, request_id: str):
         failed_intent = raw_data.get("failed_intent", "SYSTEM")
         error_msg = raw_data.get("error", "Unknown connection error")
         action_taken = f"System Error Handler: Intercepted tool exception for {failed_intent} ({error_msg})"
-        message = ""
-        try:
-            message = self._generate_and_stream(
-                contents=f"A connection or system error occurred while executing the user request (intent: '{failed_intent}', error: '{error_msg}'). Write a calm, reassuring, conversational apology explaining that we are having connection issues but are online and ready to assist.",
-                system_instruction=self.base_prompt,
-                workflow_id=workflow_id,
-                request_id=request_id
-            )
-        except Exception as e:
-            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "TOOL_FAILURE"})
-            
-        if not message:
-            message = "I'm having trouble connecting to the system diagnostics at the moment, but I am still online and ready to assist with your agenda."
-            self._stream_fallback(message, workflow_id, request_id)
+        message = {
+            "SYSTEM": "I couldn't read this computer's stats just now.",
+            "MEMORY_RECALL": "I couldn't read your memories just now.",
+            "AGENDA": "I couldn't read your agenda just now.",
+            "BRIEFING": "I couldn't put your briefing together just now.",
+            "NOTES": "I couldn't read your notes just now.",
+        }.get(failed_intent, "Something went wrong, so I didn't save that. Please try again.")
+        self._stream(message, workflow_id, request_id)
         return message, action_taken
 
-    def _handle_system(self, raw_data: dict, sys_instruction: str, workflow_id: str, request_id: str):
+    def _handle_system(self, raw_data: dict, workflow_id: str, request_id: str):
+        """Reports the readings as they are. No AI: it could only repeat or change them."""
         stats = raw_data.get("stats", {})
-        cpu_load = stats.get("cpuLoad", 28)
-        ram_load = stats.get("ramLoad", 54)
-        disk_load = stats.get("diskLoad", 42)
-        gpu_load = stats.get("gpuLoad", 10)
-        action_taken = "Executed MCP Tool: get_system_stats"
-        message = ""
-        try:
-            message = self._generate_and_stream(
-                contents=f"System stats gathered: CPU: {cpu_load}%, RAM: {ram_load}%, Disk: {disk_load}%, GPU: {gpu_load}%. Formulate a diagnostics report.",
-                system_instruction=sys_instruction,
-                workflow_id=workflow_id,
-                request_id=request_id
-            )
-        except Exception as e:
-            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "SYSTEM"})
-            
-        if not message:
-            message = (
-                f"Here is your System Diagnostics Report. All systems are operational and running nominally:\n"
-                f"- CPU Load: {cpu_load}%\n"
-                f"- RAM Allocation: {ram_load}%\n"
-                f"- Disk Index: {disk_load}%\n"
-                f"- GPU Performance: {gpu_load}%\n"
-                f"Would you like me to monitor these metrics and alert you if the load spikes?"
-            )
-            self._stream_fallback(message, workflow_id, request_id)
-        return message, action_taken, cpu_load, ram_load, disk_load, gpu_load
+        labels = [("CPU load", "cpuLoad", "%"), ("RAM in use", "ramLoad", "%"), ("Disk in use", "diskLoad", "%"),
+                  ("GPU load", "gpuLoad", "%"), ("CPU temperature", "temperature", "\u00b0C")]
+        lines = [f"- {label}: {'not available' if stats.get(key) is None else str(stats[key]) + unit}" for label, key, unit in labels]
+        high = [label for label, key, _ in labels[:3] if (stats.get(key) or 0) >= 90]
+        ending = f"{' and '.join(high)} {'is' if len(high) == 1 else 'are'} high." if high else "Nothing is close to its limit."
+        message = "Here is your System Diagnostics Report:\n" + "\n".join(lines) + f"\n{ending}"
+        self._stream(message, workflow_id, request_id)
+        return message, "Executed MCP Tool: get_system_stats"
 
     def _handle_memory_store(self, raw_data: dict, workflow_id: str, request_id: str):
-        memory_status = raw_data.get("memory_status", "created")
         stored_fact = raw_data.get("stored_fact", "")
-        message = ""
-        if memory_status == "acknowledged":
+        if raw_data.get("memory_status", "created") == "acknowledged":
             message = "I already have that noted."
             action_taken = "Memory Engine: Verified duplicate fact (Ignored duplication)"
-            self._stream_fallback(message, workflow_id, request_id)
         else:
+            message = f"I've noted that down for you: \"{stored_fact}\"."
             action_taken = f"Memory Engine: Stored fact '{stored_fact}' in local database"
-            try:
-                message = self._generate_and_stream(
-                    contents=f"Stored new fact in memory: '{stored_fact}'. Inform the user.",
-                    system_instruction=self.base_prompt,
-                    workflow_id=workflow_id,
-                    request_id=request_id
-                )
-            except Exception as e:
-                self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "MEMORY_STORE"})
-            if not message:
-                message = f"I've noted that down for you: \"{stored_fact}\"."
-                self._stream_fallback(message, workflow_id, request_id)
+        self._stream(message, workflow_id, request_id)
         return message, action_taken
 
-    def _handle_memory_recall(self, raw_data: dict, prompt: str, workflow_id: str, request_id: str):
-        result = raw_data.get("recalled_fact", {})
-        fact = result.get("fact") if result else None
-        confidence = result.get("confidence", 0.0) if result else 0.0
-        created_at_raw = result.get("created_at") if result else None
-        date_str = ""
-        if created_at_raw:
-            try:
-                dt = datetime.fromisoformat(created_at_raw)
-                date_str = dt.strftime("%B %d, %Y")
-            except Exception:
-                date_str = created_at_raw.split("T")[0]
-        
-        message = ""
-        if confidence < 0.50 or not fact:
-            message = "I don't have a reliable memory for that."
-            action_taken = f"Memory Engine: Queried fact, found no reliable match (Confidence: {int(confidence*100)}%)"
-            self._stream_fallback(message, workflow_id, request_id)
+    def _handle_memory_recall(self, raw_data: dict, workflow_id: str, request_id: str):
+        result = raw_data.get("recalled_fact") or {}
+        fact, related = result.get("fact"), result.get("related")
+        confidence = result.get("confidence", 0.0)
+        if fact:
+            message = f"Based on my memory, {fact}." if confidence >= 0.80 else f"I am not entirely sure, but I recall: {fact}."
+            action_taken = f"Memory Engine: Recalled fact matching query (Confidence: {int(confidence*100)}%)"
+        elif related:
+            message = "I'm not sure, but this is what I have saved that may fit:\n" + "\n".join(f"- {f}" for f in related)
+            action_taken = f"Memory Engine: Found {len(related)} related facts"
         else:
-            action_taken = f"Memory Engine: Recalled fact matching semantic query (Confidence: {int(confidence*100)}%)"
-            try:
-                sys_instruction_recall = self.base_prompt + "\nSynthesize a concise answer to the user query based on the stored fact."
-                if confidence < 0.80:
-                    sys_instruction_recall += " Express uncertainty or tell the user you are not entirely sure, but recall this fact."
-                
-                prompt_content = f"The user asked about this. Fact: '{fact}'"
-                if date_str:
-                    prompt_content += f" (stored on {date_str})"
-                prompt_content += f". Respond naturally, referencing when you learned this if it feels natural. User Query: '''{prompt}'''."
-                
-                message = self._generate_and_stream(
-                    contents=prompt_content,
-                    system_instruction=sys_instruction_recall,
-                    workflow_id=workflow_id,
-                    request_id=request_id
-                )
-            except Exception as e:
-                self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "MEMORY_RECALL"})
-            if not message:
-                if confidence >= 0.80:
-                    message = f"Based on my memory, {fact}."
-                else:
-                    message = f"I am not entirely sure, but I recall: {fact}."
-                self._stream_fallback(message, workflow_id, request_id)
+            message = "I don't have a reliable memory for that."
+            action_taken = "Memory Engine: Queried fact, found no reliable match"
+        self._stream(message, workflow_id, request_id)
         return message, action_taken
 
     def _handle_reminder(self, raw_data: dict, workflow_id: str, request_id: str):
         reminder = raw_data.get("created_reminder", {})
-        action_taken = f"Reminder Engine: Queued task '{reminder.get('title')}' in Agenda"
-        message = ""
-        try:
-            message = self._generate_and_stream(
-                contents=f"Created reminder in agenda: title='{reminder.get('title')}', time='{reminder.get('time')}', day='{reminder.get('day')}', type='{reminder.get('type')}', status='pending'. Inform the user.",
-                system_instruction=self.base_prompt,
-                workflow_id=workflow_id,
-                request_id=request_id
-            )
-        except Exception as e:
-            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "REMINDER"})
-        if not message:
-            message = f"I've added \"{reminder.get('title')}\" to your agenda. I will make sure you don't miss it."
-            self._stream_fallback(message, workflow_id, request_id)
-        return message, action_taken
+        message = f"I've added \"{reminder.get('title')}\" to your agenda for {describe(reminder, datetime.now())}."
+        self._stream(message, workflow_id, request_id)
+        return message, f"Reminder Engine: Queued task '{reminder.get('title')}' in Agenda"
 
-    def _handle_mission(self, raw_data: dict, prompt: str, sys_instruction: str, workflow_id: str, request_id: str):
+    def _handle_agenda(self, raw_data: dict, workflow_id: str, request_id: str):
+        pending = sorted((r for r in raw_data.get("reminders", []) if r["state"] != "done"), key=lambda r: r["due_at"] or "9")
+        if pending:
+            lines = [f"- {r.get('title')}: {r['when']}{' (overdue)' if r['state'] == 'overdue' else ''}" for r in pending]
+            message = "Here is your agenda:\n" + "\n".join(lines)
+        else:
+            message = "Your agenda is empty."
+        self._stream(message, workflow_id, request_id)
+        return message, f"Reminder Engine: Listed {len(pending)} open reminders"
+
+    def _handle_briefing(self, raw_data: dict, workflow_id: str, request_id: str):
+        message = raw_data["briefing"]["message"]
+        self._stream(message, workflow_id, request_id)
+        return message, None
+
+    def _handle_notes(self, raw_data: dict, workflow_id: str, request_id: str):
+        found = raw_data["notes"]
+        if found:
+            message = "This is what I found in your notes:\n\n" + "\n\n".join(
+                f"{n['file']}{' (' + n['heading'] + ')' if n['heading'] else ''}:\n{n['text']}" for n in found)
+        elif notes.folders():
+            message = "I found nothing about that in your notes."
+        else:
+            message = "Notes search is off. To turn it on, put the full path of your notes folder in JARVIS_NOTES_DIRS in jarvis/.env and restart Jarvis."
+        self._stream(message, workflow_id, request_id)
+        return message, f"Notes: {len(found)} matching passages" if found else None
+
+    def _handle_open(self, raw_data: dict, workflow_id: str, request_id: str):
+        names = list(launcher.approved())
+        if raw_data["card"]:
+            message = "Click Open to confirm."
+        elif names:
+            message = f"I can only open what is on your list: {', '.join(names)}."
+        else:
+            message = "I can only open what is on your list, and it is empty. Add to JARVIS_OPEN_LIST in jarvis/.env and restart Jarvis."
+        self._stream(message, workflow_id, request_id)
+        return message, None
+
+    def _handle_mission(self, raw_data: dict, workflow_id: str, request_id: str):
         mission = raw_data.get("created_mission", {})
         title = mission.get("title", "Mission")
         tasks = mission.get("tasks", [])
+        if mission.get("already_exists"):
+            done = sum(1 for t in tasks if t.get("completed"))
+            message = f"You already have **{title}** in your Missions panel, with {done} of {len(tasks)} tasks done. I didn't create a second one."
+            self._stream(message, workflow_id, request_id)
+            return message, f"Mission Engine: '{title}' already exists"
         action_taken = f"Mission Engine: Initialized '{title}' with {len(tasks)} tasks"
-        
-        task_list_str = "\n".join(f"- {t.get('text')}" for t in tasks)
-        message = ""
-        try:
-            message = self._generate_and_stream(
-                contents=(
-                    f"The user goal is: '{prompt}'. You have derived the mission title '{title}' "
-                    f"and broken it down into these tasks:\n{task_list_str}\n\n"
-                    f"Format a warm, encouraging response confirming the creation of the mission "
-                    f"'{title}', and present the tasks as a clean bulleted or numbered list. "
-                    f"Explain that these tasks are now tracked in their Missions panel. Conclude with a single proactive suggestion."
-                ),
-                system_instruction=sys_instruction,
-                workflow_id=workflow_id,
-                request_id=request_id
-            )
-        except Exception as e:
-            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "MISSION"})
-            
-        if not message:
-            task_numbered_list = "\n".join(f"{i+1}. {t.get('text')}" for i, t in enumerate(tasks))
-            message = (
-                f"I've initialized the mission **{title}** and deconstructed your goal into these tasks:\n\n"
-                f"{task_numbered_list}\n\n"
-                f"These tasks are now tracked in your Missions center. Let me know how I can help you get started on this!"
-            )
-            self._stream_fallback(message, workflow_id, request_id)
+
+        task_numbered_list = "\n".join(f"{i+1}. {t.get('text')}" for i, t in enumerate(tasks))
+        message = (
+            f"I've created the mission **{title}** with these tasks:\n\n"
+            f"{task_numbered_list}\n\n"
+            + ("You can tick them off in the Missions panel." if mission.get("planned_by_ai") else
+               "These are general starter steps, because no AI model is available to plan your goal in detail. You can tick them off in the Missions panel.")
+        )
+        self._stream(message, workflow_id, request_id)
         return message, action_taken
 
-    def _handle_chat(self, raw_data: dict, prompt: str, recent_messages: list, sys_instruction: str, workflow_id: str, request_id: str):
-        chat_contents = prompt
-        if recent_messages:
-            last_three = recent_messages[-3:]
-            history_str = "\n".join(last_three)
-            chat_contents = f"Recent conversation context:\n{history_str}\n\nUser now asks: {prompt}"
-        action_taken = "Routed conversation directly to Gemini Flash Chat handler"
-        message = ""
-        try:
-            message = self._generate_and_stream(
-                contents=chat_contents,
-                system_instruction=sys_instruction,
-                workflow_id=workflow_id,
-                request_id=request_id
-            )
-        except Exception as e:
-            self.publish_event("LLM_FALLBACK", workflow_id, request_id, {"reason": str(e), "intent": "CHAT"})
-        if not message:
+    def _handle_chat(self, prompt: str, workflow_id: str, request_id: str):
+        """Reached for greetings, and when the AI model gave no answer."""
+        if is_small_talk(prompt):
             message = "JARVIS online and standing by. How can I help you?"
-            self._stream_fallback(message, workflow_id, request_id)
-        return message, action_taken
+        else:
+            message = ai_provider.problem() or f"The AI model gave no usable answer. Please try again. {ai_provider.STILL_WORKS}"
+            if is_change_request(prompt):
+                message += " You can change saved items in the Agenda, Missions and Memory panels."
+        self._stream(message, workflow_id, request_id)
+        return message, None
 
-    def handle_data(self, event: AgentEvent):
-        workflow_id = event.payload.workflow_id
-        request_id = event.payload.request_id
-        intent = event.payload.data.get("intent")
-        prompt = event.payload.data.get("prompt")
-        raw_data = event.payload.data.get("raw_data", {})
+    def _handle_assistant(self, raw_data: dict, workflow_id: str, request_id: str):
+        self._stream(raw_data["message"], workflow_id, request_id)
+        return raw_data["message"], "\n".join(raw_data["actions"]) or None
 
+    def handle_data(self, workflow_id: str, request_id: str, intent: str, prompt: str, raw_data: dict) -> dict:
+        """Writes the reply and returns the final payload."""
         self.publish_event("RESPONSE_SYNTHESIS", workflow_id, request_id, {"message": "Synthesizing UI response payload..."})
 
-        cpu_load = None
-        ram_load = None
-        disk_load = None
-        gpu_load = None
+        stats = raw_data.get("stats") or {}
         message = ""
         route = intent
         action_taken = None
 
-        recent_messages = raw_data.get("recent_messages", [])
-        if not recent_messages and hasattr(self, "recent_messages") and self.recent_messages:
-            recent_messages = self.recent_messages
-
-        is_greeting = False
-        if prompt:
-            is_greeting = any(g in prompt.lower().strip() for g in ["hi", "hello", "hey", "yo", "greetings", "good morning", "good afternoon", "good evening"]) and len(prompt.strip()) < 15
-
-        # Determine which prompt style to use
-        if intent in ["SYSTEM", "MISSION", "CHAT"] and not is_greeting:
-            sys_instruction = self.system_prompt
-        else:
-            sys_instruction = self.base_prompt
-
         if intent == "TOOL_FAILURE":
             message, action_taken = self._handle_tool_failure(raw_data, workflow_id, request_id)
         elif intent == "SYSTEM":
-            message, action_taken, cpu_load, ram_load, disk_load, gpu_load = self._handle_system(raw_data, sys_instruction, workflow_id, request_id)
+            message, action_taken = self._handle_system(raw_data, workflow_id, request_id)
         elif intent == "MEMORY_STORE":
             message, action_taken = self._handle_memory_store(raw_data, workflow_id, request_id)
         elif intent == "MEMORY_RECALL":
-            message, action_taken = self._handle_memory_recall(raw_data, prompt, workflow_id, request_id)
+            message, action_taken = self._handle_memory_recall(raw_data, workflow_id, request_id)
         elif intent == "REMINDER":
             message, action_taken = self._handle_reminder(raw_data, workflow_id, request_id)
         elif intent == "MISSION":
-            message, action_taken = self._handle_mission(raw_data, prompt, sys_instruction, workflow_id, request_id)
+            message, action_taken = self._handle_mission(raw_data, workflow_id, request_id)
+        elif intent == "AGENDA":
+            message, action_taken = self._handle_agenda(raw_data, workflow_id, request_id)
+        elif intent == "BRIEFING":
+            message, action_taken = self._handle_briefing(raw_data, workflow_id, request_id)
+        elif intent == "NOTES":
+            message, action_taken = self._handle_notes(raw_data, workflow_id, request_id)
+        elif intent == "OPEN":
+            message, action_taken = self._handle_open(raw_data, workflow_id, request_id)
+        elif intent == "ASSISTANT":
+            message, action_taken = self._handle_assistant(raw_data, workflow_id, request_id)
+        elif intent == "QUESTION":
+            message = raw_data["question"]
+            self._stream(message, workflow_id, request_id)
         else:
-            message, action_taken = self._handle_chat(raw_data, prompt, recent_messages, sys_instruction, workflow_id, request_id)
+            message, action_taken = self._handle_chat(prompt, workflow_id, request_id)
 
-        response_payload = {
+        return {
             "status": "success",
             "message": message,
-            "gpuLoad": gpu_load,
-            "cpuLoad": cpu_load,
-            "ramLoad": ram_load,
-            "diskLoad": disk_load,
+            "gpuLoad": stats.get("gpuLoad"),
+            "cpuLoad": stats.get("cpuLoad"),
+            "ramLoad": stats.get("ramLoad"),
+            "diskLoad": stats.get("diskLoad"),
             "route": route,
-            "temperature": 45 if intent == "SYSTEM" else None,
+            "temperature": stats.get("temperature"),
             "sync_active": True,
-            "action_taken": action_taken
+            "action_taken": action_taken,
+            "model": raw_data.get("model"),
+            "confirm": raw_data.get("card"),
+            # These answers must not reach an AI provider with a later question
+            "local_only": intent == "BRIEFING" or (intent == "NOTES" and not notes.may_go_to_cloud()),
         }
-        
-        self.publish_event("COMPLETE", workflow_id, request_id, response_payload)

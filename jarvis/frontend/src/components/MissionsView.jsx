@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useJarvis } from '../context/JarvisContext';
+import { useState, useRef, useEffect } from 'react';
+import { useJarvis } from '../context/useJarvis';
 import { Target, CheckSquare, Square, Trash2, ShieldAlert } from 'lucide-react';
 
 export default function MissionsView() {
@@ -164,7 +164,8 @@ export default function MissionsView() {
                       fontSize: '10px',
                       fontFamily: 'var(--font-mono)'
                     }}
-                    title={confirmingDeleteId === mission.id ? "CONFIRM DISMISS?" : "DISMISS MISSION"}
+                    title={confirmingDeleteId === mission.id ? 'Delete it?' : 'Delete mission'}
+                    aria-label={`${confirmingDeleteId === mission.id ? 'Confirm: delete' : 'Delete'} ${mission.title}`}
                   >
                     {confirmingDeleteId === mission.id ? (
                       <>
@@ -215,8 +216,10 @@ export default function MissionsView() {
                   paddingTop: '12px'
                 }}>
                   {mission.tasks.map((task) => (
-                    <div 
+                    <button 
                       key={task.id}
+                      aria-pressed={task.completed}
+                      className="plain-button"
                       onClick={() => toggleMissionTask(mission.id, task.id)}
                       style={{
                         display: 'flex',
@@ -247,13 +250,13 @@ export default function MissionsView() {
                       <span style={{
                         fontSize: '12px',
                         fontFamily: 'var(--font-body)',
-                        color: task.completed ? 'var(--text-muted)' : 'var(--text-primary)',
+                        color: task.completed ? 'var(--text-secondary)' : 'var(--text-primary)',
                         textDecoration: task.completed ? 'line-through' : 'none',
                         transition: 'color 0.2s'
                       }}>
                         {task.text}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>

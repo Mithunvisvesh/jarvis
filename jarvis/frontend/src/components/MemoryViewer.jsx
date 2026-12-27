@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useJarvis } from '../context/JarvisContext';
+import { useState } from 'react';
+import { useJarvis } from '../context/useJarvis';
 import { Brain, Trash2, Search, Award } from 'lucide-react';
 
 // Character-level Longest Common Subsequence Similarity Scorer (same math as difflib.SequenceMatcher)
@@ -8,6 +8,7 @@ function computeSimilarity(query, text) {
   const a = clean(query);
   const b = clean(text);
   if (!a || !b) return 0;
+  if (b.includes(a)) return 1;
 
   // Compute LCS
   const dp = Array(a.length + 1).fill(0).map(() => Array(b.length + 1).fill(0));
@@ -79,7 +80,8 @@ export default function MemoryViewer() {
         <Search size={12} style={{ color: 'var(--accent-green)' }} />
         <input 
           type="text"
-          placeholder="Query memory banks..."
+          placeholder="Search memories..."
+          aria-label="Search memories"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           style={{
@@ -154,6 +156,7 @@ export default function MemoryViewer() {
                   
                   <button
                     onClick={() => removeMemory(mem.id)}
+                    aria-label={`Delete: ${mem.fact}`}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -193,7 +196,7 @@ export default function MemoryViewer() {
                       gap: '3px'
                     }}>
                       <Award size={10} />
-                      CONF: {scorePercent}%
+                      MATCH: {scorePercent}%
                     </span>
                   )}
                 </div>

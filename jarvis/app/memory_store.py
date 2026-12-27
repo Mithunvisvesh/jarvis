@@ -1,11 +1,12 @@
 import os
-import json
 import uuid
 import re
 import threading
 from datetime import datetime
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
+from app.config import DATA_DIR
+from app.storage import read_json, write_json
+
 FACTS_FILE = os.path.join(DATA_DIR, "facts.json")
 MISSIONS_FILE = os.path.join(DATA_DIR, "missions.json")
 MEMORY_FILE = FACTS_FILE # Alias for backwards compatibility in unit/integration tests
@@ -30,49 +31,43 @@ SYNONYM_MAP = {
     "college": {"amrita", "university", "school"}
 }
 
-def ensure_data_dir():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    if not os.path.exists(FACTS_FILE):
-        with open(FACTS_FILE, "w", encoding="utf-8") as f:
-            json.dump({"facts": []}, f)
-    if not os.path.exists(MISSIONS_FILE):
-        with open(MISSIONS_FILE, "w", encoding="utf-8") as f:
-            json.dump([], f)
+# Words that say nothing about the subject
+FILLER = {"i", "me", "am", "are", "and", "or", "for", "in", "it", "this", "with", "about", "can", "should",
+           "please", "tell", "know", "have", "has", "had", "did", "does", "say", "said", "will", "be", "we", "your",
+           "which", "there", "some", "any", "from", "by", "if", "so", "not", "user", "want", "need", "help", "give"}
+
+def _is_fact_store(data) -> bool:
+    return isinstance(data, dict) and isinstance(data.get("facts", []), list) and all(
+        isinstance(f, dict) and isinstance(f.get("fact"), str) for f in data.get("facts", []))
+
+def _is_mission_store(data) -> bool:
+    missions = data.get("missions", []) if isinstance(data, dict) else data
+    return isinstance(missions, list) and all(
+        isinstance(m, dict) and isinstance(m.get("tasks", []), list)
+        and all(isinstance(t, dict) for t in m.get("tasks", []))
+        for m in missions)
 
 def load_memory() -> dict:
-    ensure_data_dir()
     with _memory_lock:
-        try:
-            with open(FACTS_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            modified = False
-            if "facts" not in data:
-                data["facts"] = []
+        data = read_json(FACTS_FILE, {"facts": []}, _is_fact_store)
+        modified = False
+        if "facts" not in data:
+            data["facts"] = []
+            modified = True
+        for f in data["facts"]:
+            if "id" not in f:
+                f["id"] = str(uuid.uuid4())
                 modified = True
-            for f in data.get("facts", []):
-                if "id" not in f:
-                    f["id"] = str(uuid.uuid4())
-                    modified = True
-                if "created_at" not in f:
-                    f["created_at"] = datetime.now().isoformat()
-                    modified = True
-            if modified:
-                save_memory(data)
-            return data
-        except json.JSONDecodeError as e:
-            import logging
-            logging.error(f"Corrupted facts.json detected: {e}. Attempting recovery.")
-            return {"facts": []}
-        except Exception as e:
-            import logging
-            logging.error(f"Failed to load memory: {e}")
-            return {"facts": []}
+            if "created_at" not in f:
+                f["created_at"] = datetime.now().isoformat()
+                modified = True
+        if modified:
+            save_memory(data)
+        return data
 
 def save_memory(data: dict):
-    ensure_data_dir()
     with _memory_lock:
-        with open(FACTS_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+        write_json(FACTS_FILE, data)
 
 def clean_text_for_matching(text: str) -> str:
     text = text.lower()
@@ -113,6 +108,25 @@ def add_fact(fact_text: str) -> dict:
         new_fact_copy = dict(new_fact)
         new_fact_copy["status"] = "created"
         return new_fact_copy
+
+def word_stems(text: str) -> set:
+    words = clean_text_for_matching(text).split()
+    return {re.sub(r"(?:ing|ed|es|s)$", "", w) if len(w) > 4 else w for w in words}
+
+def find_facts(query_text: str, limit: int = 5) -> list:
+    """Returns the saved facts that share words with the query, best match first."""
+    query = word_stems(query_text) - FILLER
+    related = set()
+    for word in clean_text_for_matching(query_text).split():
+        related |= word_stems(" ".join(SYNONYM_MAP.get(word, ())))
+    scored = []
+    for fact in load_memory()["facts"]:
+        words = word_stems(fact["fact"])
+        score = len(words & query) + 0.4 * len(words & (related - query))
+        if score:
+            scored.append((score / (len(words) + 5), fact))
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [fact for _, fact in scored[:limit]]
 
 def recall_facts(query_text: str) -> dict:
     """Returns the best matching stored fact and a confidence score between 0.0 and 1.0."""
@@ -197,62 +211,45 @@ def delete_fact(fact_id: str) -> bool:
 
 def load_missions() -> list:
     """Loads all missions from missions.json."""
-    ensure_data_dir()
     with _memory_lock:
-        try:
-            with open(MISSIONS_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            
-            # Determine if it's a dict or a list
-            if isinstance(data, dict):
-                missions = data.get("missions", [])
-            elif isinstance(data, list):
-                missions = data
-            else:
-                missions = []
+        data = read_json(MISSIONS_FILE, [], _is_mission_store)
+        missions = data.get("missions", []) if isinstance(data, dict) else data
 
-            modified = False
-            for m in missions:
-                if "id" not in m:
-                    m["id"] = str(uuid.uuid4())
+        modified = isinstance(data, dict)  # an old format, saved again as a list
+        for m in missions:
+            if "id" not in m:
+                m["id"] = str(uuid.uuid4())
+                modified = True
+            if "created_at" not in m:
+                m["created_at"] = datetime.now().isoformat()
+                modified = True
+            if "title" not in m:
+                m["title"] = m.get("goal") or "Mission"
+                modified = True
+            if "goal" not in m:
+                m["goal"] = m.get("title", "")
+                modified = True
+            if "tasks" not in m:
+                m["tasks"] = []
+                modified = True
+            for t in m["tasks"]:
+                if "id" not in t:
+                    t["id"] = str(uuid.uuid4())
                     modified = True
-                if "created_at" not in m:
-                    m["created_at"] = datetime.now().isoformat()
+                if "text" not in t and "title" in t:
+                    t["text"] = t["title"]
                     modified = True
-                if "goal" not in m:
-                    m["goal"] = m.get("title", "")
+                if "title" not in t and "text" in t:
+                    t["title"] = t["text"]
                     modified = True
-                if "tasks" in m:
-                    for t in m["tasks"]:
-                        if "id" not in t:
-                            t["id"] = str(uuid.uuid4())
-                            modified = True
-                        if "text" not in t and "title" in t:
-                            t["text"] = t["title"]
-                            modified = True
-                        if "title" not in t and "text" in t:
-                            t["title"] = t["text"]
-                            modified = True
-            
-            # Save standard list format if it was a dict or was modified
-            if isinstance(data, dict) or modified:
-                save_missions(missions)
-            return missions
-        except json.JSONDecodeError as e:
-            import logging
-            logging.error(f"Corrupted missions.json detected: {e}. Attempting recovery.")
-            return []
-        except Exception as e:
-            import logging
-            logging.error(f"Error loading missions: {e}")
-            return []
+        if modified:
+            save_missions(missions)
+        return missions
 
 def save_missions(missions: list):
     """Saves missions back to missions.json."""
-    ensure_data_dir()
     with _memory_lock:
-        with open(MISSIONS_FILE, "w", encoding="utf-8") as f:
-            json.dump(missions, f, indent=2, ensure_ascii=False)
+        write_json(MISSIONS_FILE, missions)
 
 def derive_mission_title(goal: str) -> str:
     """Derives a concise capitalized title starting with 'Mission: ' from the user's goal."""
@@ -260,6 +257,9 @@ def derive_mission_title(goal: str) -> str:
     if "capstone" in cleaned.lower():
         return "Mission: JARVIS Capstone"
     
+    # "Create a mission to learn Rust" -> "learn Rust"
+    cleaned = re.sub(r'^(?:(?:please|can you|could you)\s+)*(?:create|start|add|make|set up|plan|new)\s+(?:(?:a|the|new|another)\s+)*mission\b\s*(?:to|for|about|called|:)?\s*', '', cleaned, flags=re.IGNORECASE) or cleaned
+    cleaned = re.sub(r'^(?:goal|mission)\s*:\s*', '', cleaned, flags=re.IGNORECASE) or cleaned
     # Remove common goal prefixes and verbs
     cleaned = re.sub(r'^(help me |please |i want to |i need to |let\'s )', '', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'^(finish |complete |do |work on |build |make |deploy |create |setup |run |test |write |implement |add |fix |update )', '', cleaned, flags=re.IGNORECASE)
@@ -322,6 +322,18 @@ def toggle_mission_task(mission_id: str, task_id: str) -> bool:
             save_missions(missions)
         return updated
 
+def set_task_done(mission_id: str, task_id: str, done: bool) -> bool:
+    """Ticks a task on or off. Returns False when there is no such task."""
+    with _memory_lock:
+        missions = load_missions()
+        for m in missions:
+            for t in m["tasks"]:
+                if m["id"] == mission_id and t["id"] == task_id:
+                    t["completed"] = done
+                    save_missions(missions)
+                    return True
+        return False
+
 def delete_mission(mission_id: str) -> bool:
     """Deletes a mission by ID. Returns True if deleted."""
     with _memory_lock:
@@ -334,16 +346,10 @@ def delete_mission(mission_id: str) -> bool:
         return True
 
 def clear_memory_store():
-    ensure_data_dir()
     with _memory_lock:
-        with open(FACTS_FILE, "w", encoding="utf-8") as f:
-            json.dump({"facts": []}, f)
-        with open(MISSIONS_FILE, "w", encoding="utf-8") as f:
-            json.dump([], f)
+        write_json(FACTS_FILE, {"facts": []})
+        write_json(MISSIONS_FILE, [])
 
 def clear_facts():
-    ensure_data_dir()
     with _memory_lock:
-        with open(FACTS_FILE, "w", encoding="utf-8") as f:
-            json.dump({"facts": []}, f)
-
+        write_json(FACTS_FILE, {"facts": []})

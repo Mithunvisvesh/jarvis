@@ -1,38 +1,14 @@
 import unittest
-import os
-import json
-import shutil
 
 from app.memory_store import (
     load_memory,
     save_memory,
     add_fact,
     recall_facts,
-    delete_fact,
-    MEMORY_FILE,
-    DATA_DIR
+    delete_fact
 )
 
 class TestMemorySystem(unittest.TestCase):
-    def setUp(self):
-        self.backup_exists = os.path.exists(MEMORY_FILE)
-        if self.backup_exists:
-            self.backup_path = MEMORY_FILE + ".bak"
-            shutil.copy2(MEMORY_FILE, self.backup_path)
-            
-        os.makedirs(DATA_DIR, exist_ok=True)
-        with open(MEMORY_FILE, "w", encoding="utf-8") as f:
-            json.dump({"facts": []}, f)
-
-    def tearDown(self):
-        if self.backup_exists:
-            if os.path.exists(self.backup_path):
-                shutil.copy2(self.backup_path, MEMORY_FILE)
-                os.remove(self.backup_path)
-        else:
-            if os.path.exists(MEMORY_FILE):
-                os.remove(MEMORY_FILE)
-
     def test_memory_store_fact_and_recall_confidence(self):
         """Verifies storing a fact and matching it with confidence calculations."""
         add_fact("capstone deadline is July 6")

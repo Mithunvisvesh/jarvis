@@ -13,12 +13,17 @@
 # limitations under the License.
 
 import logging
+import os
+from unittest.mock import MagicMock, patch
 
 import pytest
+from google.auth.credentials import AnonymousCredentials
 from google.adk.events.event import Event
 from google.genai import types
 
-from app.agent_runtime_app import AgentEngineApp
+# The Agent Engine template looks up a Google login when it is imported
+with patch("google.auth.default", return_value=(AnonymousCredentials(), "test-project")):
+    from app.agent_runtime_app import AgentEngineApp
 
 
 @pytest.fixture
@@ -26,14 +31,19 @@ def agent_app(monkeypatch: pytest.MonkeyPatch) -> AgentEngineApp:
     """Fixture to create and set up AgentEngineApp instance"""
     # Set integration test flag to mock external services
     monkeypatch.setenv("INTEGRATION_TEST", "TRUE")
+    # No Google Cloud login, network or logging service is used
+    monkeypatch.setenv("GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY", "false")
+    monkeypatch.setattr("google.auth.default", lambda *args, **kwargs: (AnonymousCredentials(), "test-project"))
+    monkeypatch.setattr("vertexai.init", lambda *args, **kwargs: None)
+    monkeypatch.setattr("google.cloud.logging.Client", MagicMock())
 
     from app.agent_runtime_app import agent_runtime
 
     agent_runtime.set_up()
+    assert os.environ["GOOGLE_GENAI_USE_VERTEXAI"] == "False"
+    assert os.environ["GOOGLE_GENAI_USE_ENTERPRISE"] == "False"
     return agent_runtime
 
-
-from unittest.mock import patch
 
 @pytest.mark.asyncio
 @patch('google.adk.runners.Runner.run_async')

@@ -1,35 +1,9 @@
 import pytest
-import os
-import json
-import shutil
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from app.agent import workflow_app
-from app.reminder_store import REMINDERS_FILE, DATA_DIR
-
-@pytest.fixture(autouse=True)
-def setup_teardown_reminders():
-    # Setup temporary store
-    backup_exists = os.path.exists(REMINDERS_FILE)
-    if backup_exists:
-        backup_path = REMINDERS_FILE + ".bak"
-        shutil.copy2(REMINDERS_FILE, backup_path)
-    
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(REMINDERS_FILE, "w", encoding="utf-8") as f:
-        json.dump([], f)
-        
-    yield
-    
-    if backup_exists:
-        if os.path.exists(backup_path):
-            shutil.copy2(backup_path, REMINDERS_FILE)
-            os.remove(backup_path)
-    else:
-        if os.path.exists(REMINDERS_FILE):
-            os.remove(REMINDERS_FILE)
 
 @pytest.mark.asyncio
 async def test_reminder_workflow_integration() -> None:

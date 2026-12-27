@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { useJarvis } from '../context/JarvisContext';
-import { Brain, Trash2, Search, Award } from 'lucide-react';
+import { useState } from 'react';
+import { useJarvis } from '../context/useJarvis';
+import { Brain, Trash2, Search } from 'lucide-react';
 
 // Character-level Longest Common Subsequence Similarity Scorer (matching backend logic)
 function computeSimilarity(query, text) {
@@ -8,6 +8,7 @@ function computeSimilarity(query, text) {
   const a = clean(query);
   const b = clean(text);
   if (!a || !b) return 0;
+  if (b.includes(a)) return 1;
 
   const dp = Array(a.length + 1).fill(0).map(() => Array(b.length + 1).fill(0));
   for (let i = 1; i <= a.length; i++) {
@@ -107,6 +108,7 @@ export default function KnowledgeView() {
           <button
             onClick={() => removeMemory(mem.id)}
             title="Delete Memory Fact"
+            aria-label={`Delete: ${mem.fact}`}
             style={{
               background: 'none',
               border: 'none',
@@ -158,6 +160,8 @@ export default function KnowledgeView() {
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '12px',
         background: 'rgba(10, 14, 24, 0.4)',
         flexShrink: 0
       }}>
@@ -182,7 +186,7 @@ export default function KnowledgeView() {
             color: 'var(--text-secondary)',
             fontFamily: 'var(--font-mono)'
           }}>
-            EPISODIC FACT BUFFER // LONG-TERM SEMANTIC MEMORIES
+            What you asked JARVIS to remember
           </p>
         </div>
 
@@ -195,12 +199,14 @@ export default function KnowledgeView() {
           borderRadius: '4px',
           padding: '6px 12px',
           gap: '8px',
-          width: '280px'
+          width: '280px',
+          maxWidth: '100%'
         }}>
           <Search size={14} style={{ color: 'var(--accent-green)' }} />
           <input 
             type="text"
-            placeholder="Query memory banks..."
+            placeholder="Search memories..."
+            aria-label="Search memories"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
@@ -210,6 +216,7 @@ export default function KnowledgeView() {
               fontSize: '12px',
               fontFamily: 'var(--font-body)',
               outline: 'none',
+              minWidth: 0,
               flex: 1
             }}
           />
@@ -292,7 +299,7 @@ export default function KnowledgeView() {
               KNOWLEDGE CORE VACANT
             </div>
             <div style={{ fontSize: '11px', maxWidth: '380px', lineHeight: '1.6', color: 'var(--text-secondary)' }}>
-              No long-term memories have been indexed yet. Speak with JARVIS to store key details or facts, which are parsed and persisted automatically.
+              Nothing is saved yet. Tell JARVIS to remember something and it will show up here.
             </div>
             <div style={{
               fontSize: '10px',

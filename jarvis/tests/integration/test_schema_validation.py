@@ -19,8 +19,9 @@ def test_telemetry_values_are_integers():
     assert isinstance(data["cpuLoad"], int)
     assert isinstance(data["ramLoad"], int)
     assert isinstance(data["diskLoad"], int)
-    assert isinstance(data["gpuLoad"], int)
-    assert isinstance(data["temperature"], int)
+    # Not every computer can report these
+    assert data["gpuLoad"] is None or isinstance(data["gpuLoad"], int)
+    assert data["temperature"] is None or isinstance(data["temperature"], int)
 
 def test_missing_keys_cause_failures():
     """Verifies that missing required keys in JarvisResponse validation raise a ValidationError."""

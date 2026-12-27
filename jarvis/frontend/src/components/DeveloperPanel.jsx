@@ -1,50 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { useJarvis } from '../context/JarvisContext';
+import { useState, useEffect } from 'react';
+import { useJarvis } from '../context/useJarvis';
 import { getTraces, getTraceDetail } from '../services/api';
-import { Activity, Clock, Layers, ShieldAlert, Cpu, Heart, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Layers, Cpu, Heart, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function DeveloperPanel() {
-  const { currentRequestEvents, executionState } = useJarvis();
+  const { currentRequestEvents, executionState, isConnected } = useJarvis();
   const [traces, setTraces] = useState([]);
   const [selectedTrace, setSelectedTrace] = useState(null);
-  const [meshHealth, setMeshHealth] = useState('ONLINE'); // 'ONLINE' | 'STANDBY'
-  const [lastEventTime, setLastEventTime] = useState(Date.now());
   const [expandedPayloads, setExpandedPayloads] = useState({});
 
-  // 1. Mesh Health Checker: heartbeat timeout
+  // Load the history when the panel opens and after each answer
   useEffect(() => {
-    if (currentRequestEvents.length > 0) {
-      setLastEventTime(Date.now());
-      setMeshHealth('ONLINE');
-    }
-  }, [currentRequestEvents]);
-
-  useEffect(() => {
-    const checkInterval = setInterval(() => {
-      const timeSinceLastEvent = Date.now() - lastEventTime;
-      if (timeSinceLastEvent > 10000) {
-        setMeshHealth('STANDBY');
-      } else {
-        setMeshHealth('ONLINE');
-      }
-    }, 2000);
-
-    return () => clearInterval(checkInterval);
-  }, [lastEventTime]);
-
-  // Load history list
-  const loadTraceHistory = async () => {
-    try {
-      const list = await getTraces();
-      setTraces(list);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  useEffect(() => {
-    loadTraceHistory();
-  }, [currentRequestEvents]);
+    if (executionState !== 'Idle') return;
+    getTraces().then(setTraces).catch(console.error);
+  }, [executionState]);
 
   const selectHistoryTrace = async (workflowId) => {
     try {
@@ -158,7 +127,7 @@ export default function DeveloperPanel() {
       marginTop: '8px',
       height: '100%'
     }}>
-      {/* 1. MESH HEALTH CARD */}
+      {/* 1. SERVER CONNECTION */}
       <div className="cyber-panel" style={{
         padding: '12px',
         borderRadius: '4px',
@@ -169,8 +138,8 @@ export default function DeveloperPanel() {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Heart size={14} style={{ 
-            color: meshHealth === 'ONLINE' ? 'var(--accent-green)' : 'var(--accent-orange)',
-            animation: meshHealth === 'ONLINE' ? 'pulse-green 1.5s infinite ease-in-out' : 'none'
+            color: isConnected ? 'var(--accent-green)' : 'var(--accent-orange)',
+            animation: isConnected ? 'pulse-green 1.5s infinite ease-in-out' : 'none'
           }} />
           <span style={{ 
             fontSize: '11px', 
@@ -178,17 +147,17 @@ export default function DeveloperPanel() {
             fontWeight: 'bold',
             color: 'var(--text-primary)'
           }}>
-            A2A MESH HEALTH
+            JARVIS SERVER
           </span>
         </div>
         <span style={{ 
           fontSize: '10px', 
           fontFamily: 'var(--font-mono)', 
-          color: meshHealth === 'ONLINE' ? 'var(--accent-green)' : 'var(--accent-orange)',
+          color: isConnected ? 'var(--accent-green)' : 'var(--accent-orange)',
           fontWeight: 'bold',
           letterSpacing: '1px'
         }}>
-          {meshHealth}
+          {isConnected ? 'CONNECTED' : 'OFFLINE'}
         </span>
       </div>
 
@@ -406,7 +375,7 @@ export default function DeveloperPanel() {
               padding: '40px 0',
               fontStyle: 'italic'
             }}>
-              WAITING_FOR_Operational_Traffic...
+              The steps of the next answer show up here.
             </div>
           ) : (
             displayEvents.map((evt, idx) => {
@@ -519,7 +488,7 @@ export default function DeveloperPanel() {
             </div>
           ) : (
             traces.map((t) => (
-              <div
+              <button
                 key={t.workflow_id}
                 onClick={() => selectHistoryTrace(t.workflow_id)}
                 style={{
@@ -537,7 +506,7 @@ export default function DeveloperPanel() {
               >
                 <span>{t.workflow_id}</span>
                 <span style={{ color: 'var(--text-dark)' }}>{t.duration}s</span>
-              </div>
+              </button>
             ))
           )}
         </div>

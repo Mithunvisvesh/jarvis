@@ -1,29 +1,20 @@
 import os
-import json
 import time
 from typing import Dict, Any, List
 
-LOGS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "logs")
+from app.config import LOGS_DIR
+from app.storage import read_json, write_json
+
 TRACES_FILE = os.path.join(LOGS_DIR, "traces.json")
 
-def ensure_logs_dir():
-    os.makedirs(LOGS_DIR, exist_ok=True)
-    if not os.path.exists(TRACES_FILE):
-        with open(TRACES_FILE, "w", encoding="utf-8") as f:
-            json.dump([], f)
-
 def load_traces() -> List[Dict[str, Any]]:
-    ensure_logs_dir()
-    try:
-        with open(TRACES_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return []
+    return read_json(TRACES_FILE, [], lambda data: isinstance(data, list))
 
 def save_traces(traces: List[Dict[str, Any]]):
-    ensure_logs_dir()
-    with open(TRACES_FILE, "w", encoding="utf-8") as f:
-        json.dump(traces, f, indent=2, ensure_ascii=False)
+    write_json(TRACES_FILE, traces)
+
+def clear_traces():
+    save_traces([])
 
 class TraceManager:
     """Manages workflow traces and logs transition histories."""

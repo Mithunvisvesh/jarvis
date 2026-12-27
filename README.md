@@ -1,144 +1,132 @@
-# JARVIS — Event-Driven AI Operating Companion
+# JARVIS: a personal AI companion
 
-JARVIS (Just A Rather Very Intelligent System) is a context-aware, offline-first AI operating companion designed to keep developers in their flow state. Engineered with the **Google Agent Development Kit (ADK) 2.0** and the **Model Context Protocol (MCP)**, it manages episodic memory deduplication, goal-oriented project roadmaps, and scheduling agendas, hiding complex multi-agent event choreographies behind a cinematic, responsive developer interface.
+JARVIS runs on your own computer. It keeps your reminders, missions and memories, shows how the computer is doing, briefs you once a day and answers questions with a free AI model. It is built with the **Google Agent Development Kit (ADK) 2.0**, FastAPI and React.
+
+It works without any AI key: then it follows simple requests by rules. With a free key it also understands free-form requests and uses its own tools to carry them out.
 
 ---
 
-## 🏗️ System Architecture
+## What it can do
 
-JARVIS implements a decoupled, event-driven Agent-to-Agent (A2A) mesh and standard Model Context Protocol (MCP) subprocesses:
+| Feature | Without AI | With AI |
+|---|---|---|
+| **Reminders** (once, daily, weekly) | "Remind me tomorrow at 5 PM to call home". Edit, finish and delete them in the Agenda; snooze or dismiss an alert | Also "move my gym reminder to 7 and tick off the first task" |
+| **Missions** | "Help me finish my capstone" saves a mission with general steps | The steps fit the goal |
+| **Memory** | "Remember that my exam is on Monday", "What do you remember about my exam?" | Matching memories are used in every AI answer |
+| **Daily briefing** | On the first open each day, or on "brief me": what is overdue, today's reminders, the next step in each mission, recent memories | Same; it never uses AI |
+| **Notes search** | "Search my notes for deadlock" in the folders you choose. Read-only `.md` and `.txt`; off by default | Can answer from your notes, only if you allow it |
+| **System readings** | Real CPU, RAM and disk; GPU and temperature where the computer reports them, otherwise "n/a" | Can explain them |
+| **Opening things** | "Open my notes folder", for what you put on the list. A click every time; off by default | Same, in your own words |
+| **Alerts** | On the page, and as a desktop notification if you turn it on. Jarvis must be open in a tab | Same |
+| **Voice** | Speak a message, hands-free mode, answers read aloud with a stop button. Chrome sends microphone sound to Google to turn it into text | Same |
+| **Questions and conversation** | Says that no model is set up | Answers |
+
+Every answer shows which model gave it, or "Answered without AI".
+
+### What it will not do
+- **Delete on its own.** When you ask the AI to delete something, a card appears and nothing happens until you click Delete.
+- **Act on its own outside Jarvis.** It can open only the apps, files and websites you put on a list, and asks for a click every time. It can't change files or send messages.
+- **Use a paid model.** Only the models in the list below are accepted. When the free limits are used up, it says so, and everything that needs no AI goes on working.
+
+---
+
+## Quick start
+
+You need Python 3.11 to 3.13, [uv](https://docs.astral.sh/uv/) and Node.js 20.19+ or 22.12+.
+
+```bash
+git clone https://github.com/Mithunvisvesh/jarvis.git
+cd jarvis/jarvis
+```
+
+Then start it. The first start installs the packages.
+
+- **Windows:** `start_jarvis.bat`. For one click, make a desktop shortcut to `open_jarvis.bat`: it starts Jarvis if needed and opens the page
+- **macOS and Linux:** `./start_jarvis.sh`
+
+Open **http://localhost:4173**.
+
+### Turn on AI (optional, free)
+
+Copy `.env.example` to `.env`, fill in one or both of these, and restart Jarvis:
+
+| Order | Model | Settings | Where to get them |
+|---|---|---|---|
+| 1 | `gpt-oss-120b` on Cloudflare Workers AI | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | [Workers AI, Use REST API](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) |
+| 2 | `gpt-oss-120b` on Groq | `GROQ_API_KEY` | [Groq console](https://console.groq.com/docs/quickstart) |
+| Off by default | `qwen2.5:3b` with Ollama, on this computer | `JARVIS_AI_MODELS` | See `.env.example` |
+
+**Stay on the free plans.** Jarvis can't see your plan: a paid Cloudflare plan or an upgraded Groq account can be billed for the same calls.
+
+Check the keys with a few small calls:
+```bash
+uv run python -m tools.live_check
+```
+
+### Other settings
+All are explained in [`.env.example`](./jarvis/.env.example), including the notes folders.
+
+---
+
+## Your data
+
+- Everything is stored in `jarvis/data/` and `jarvis/logs/` on your computer.
+- **For an answer that uses AI**, the provider gets your message, the short profile in `jarvis/app/config.py` (name, studies, goal), the last few chat messages, and the memories, reminders, missions or readings the answer needs. Settings shows which model is in use.
+- **Never sent:** the daily briefing, and notes passages unless `JARVIS_NOTES_TO_CLOUD` is `true`. They are also left out of the chat history that goes with later questions.
+- The API has no login. It accepts requests only from Jarvis's own pages on this computer. **Don't put it on the internet.**
+- A backup is made in `jarvis/data/` before a wipe or before loading the demo data. Delete old backups yourself if you don't want them.
+
+---
+
+## How it works
 
 ```mermaid
 graph TD
-    %% Styling
-    classDef React fill:#050810,stroke:#00D4FF,stroke-width:2px,color:#fff;
-    classDef FastAPI fill:#050810,stroke:#00FF9F,stroke-width:2px,color:#fff;
-    classDef Storage fill:#050810,stroke:#FF6B35,stroke-width:2px,color:#fff;
-    classDef Subprocess fill:#050810,stroke:#FF0080,stroke-width:2px,color:#fff;
-    
-    %% Nodes
-    A["React Client (Vite App)"]:::React
-    B["FastAPI Web Server (server.py)"]:::FastAPI
-    C["OrchestratorNode"]:::FastAPI
-    D["BackgroundDataNode (BackgroundDataAgent)"]:::FastAPI
-    E["UIFrontendNode (UIFrontendAgent)"]:::FastAPI
-    F["Event Bus (global_event_bus)"]:::FastAPI
-    G["MCP Server Subprocess (mcp_server.py)"]:::Subprocess
-    H["Data Storage (facts.json / missions.json / reminders.json)"]:::Storage
-
-    %% Connections
-    A -->|POST /api/chat/stream| B
-    B -->|Initialize app| C
-    C -->|Classify & Route| F
-    F -->|Telemetry/Memories/Agendas| D
-    F -->|Direct Bypass Fast Path| E
-    D -->|Fetch & Mutate| G
-    D -->|Publish result| F
-    F -->|Synthesize response| E
-    E -->|Stream SSE token response| A
-    G -->|Read/Write| H
+    A["React page"] -->|POST /api/chat/stream| B["FastAPI (server.py)"]
+    B --> C["orchestrator: finds the intent by rules"]
+    C -->|free-form request, AI ready| D["assistant: AI model with tools"]
+    C -->|simple request| E["background: reads and saves"]
+    C -->|small talk| F["ui_frontend: builds the reply"]
+    D -->|answered| F
+    D -->|no AI after all| E
+    E --> F
+    F -->|events, word by word| A
+    D & E --> H["JSON files in data/"]
+    D & E -->|system readings| G["MCP server, a separate process"]
 ```
 
-### Core Architecture Highlights
-1. **ADK 2.0 Graph Routing**: A three-node execution flow (`Orchestrator` $\rightarrow$ `BackgroundData` $\rightarrow$ `UIFrontend`) implemented via `@node` components. An LLM-based intent classifier selectively routes execution, featuring a **Fast Path Bypass** for direct conversational queries to optimize latency and token count.
-2. **Decoupled A2A Event Bus**: Asynchronous communication between the `BackgroundDataAgent` (tool polling, database updates) and the `UIFrontendAgent` (response synthesis) over a strongly-typed, thread-safe Pydantic event bus.
-3. **Subprocessed MCP Interface**: Exposes local system telemetry and database tools using an isolated JSON-RPC 2.0 stdio subprocess bridge, securing the main backend process.
+More in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ---
 
-## 🖼️ User Interface Preview
+## Screenshots
 
-JARVIS features a cinematic glassmorphism user interface designed for operator focus.
+From the first release in July 2026. The current pages have the same look, but some panels have changed.
 
-#### 💬 1. Personalized Greeting & Chat Interface
-![Personalized Greeting & Chat View](./jarvis/docs/images/dashboard_chat.png)
-
-#### 🎯 2. Missions Checklist Tracker
-![Missions Tracker View](./jarvis/docs/images/dashboard_missions.png)
-
-#### ⚡ 3. Developer Mode Diagnostics Panel
-![Developer Mode Panel](./jarvis/docs/images/developer_mode.png)
+![Chat](./jarvis/docs/images/dashboard_chat.png)
+![Missions](./jarvis/docs/images/dashboard_missions.png)
+![Developer mode](./jarvis/docs/images/developer_mode.png)
 
 ---
 
-## 📊 Capability Status Matrix
+## Development
 
-| Capability | Status | Notes |
-|---|---|---|
-| **ADK 2.0 GraphAgent** | ✅ | Three-node workflow (`Orchestrator` $\rightarrow$ `BackgroundData` $\rightarrow$ `UIFrontend`) using `@node` routing. |
-| **Token Streaming** | ✅ | Server-Sent Events (SSE) pipe partial tokens live into UI message bubbles. |
-| **A2A Event Bus** | ✅ | Decoupled asynchronous event contracts mapped with typed Pydantic event payloads. |
-| **MCP stdio Transport** | ✅ | Spawns `mcp_server.py` as an isolated subprocess executing JSON-RPC 2.0 queries over `stdin`/`stdout`. |
-| **Memory & Deduplication** | ✅ | Fact storage utilizing a `>= 85%` similarity verification threshold (`difflib.SequenceMatcher`). |
-| **Mission System** | ✅ | Goal-to-task deconstruction using Operator Context (`CORE_USER_CONTEXT`) to output specific, context-aware milestones. |
-| **Voice Input** | ✅ | Browser-native Web Speech API push-to-talk with pulsing sigil animations. |
-| **Agenda & Scheduling** | ✅ | CRUD support for daily, weekly, or one-time reminders sorted by urgency tiers. |
-| **Session Persistence** | ✅ | Short-term context hydrated from client `localStorage`. |
-| **Observability Tracing** | ✅ | Developer diagnostics detailing latency timelines, event logs, and confidence rates. |
-| **Production Build** | ✅ | Optimized asset packages compiled through Vite dev engines. |
-| **Security Controls** | ✅ | Semgrep static analysis checks, STRIDE threat models, and query injection validation. |
+Run these in `jarvis/`:
 
----
-
-## 🚀 Quick Start (Clean Machine)
-
-Follow these steps to launch JARVIS locally. All project files, configuration scripts, and python environments are nested inside the inner `/jarvis/` subdirectory.
-
-### Prerequisites
-- Python 3.11+
-- Node.js 18+
-
-### 1. Environment Setup
-1. Clone the repository and navigate to the project directory:
-   ```bash
-   git clone https://github.com/Mithunvisvesh/jarvis.git
-   cd jarvis/jarvis
-   ```
-2. Create and activate a Python virtual environment:
-   ```bash
-   # Install uv if not already installed (pip install uv)
-   uv venv
-   # Windows:
-   .venv\Scripts\activate
-   # macOS/Linux:
-   source .venv/bin/activate
-   ```
-3. Install dependencies:
-   ```bash
-   uv sync
-   ```
-4. Copy the environment template and set your Gemini API key:
-   ```bash
-   cp .env.example .env
-   # Edit .env and enter your GEMINI_API_KEY
-   ```
-
-### 2. Running the Application
-#### Windows (Single Command)
-Run the batch script to launch the backend server and start the frontend client:
-```cmd
-start_jarvis.bat
-```
-
-#### macOS/Linux (Single Command)
-Execute the startup shell script:
 ```bash
-chmod +x start_jarvis.sh
-./start_jarvis.sh
+uv sync
+npm ci --prefix frontend
+uv run uvicorn server:app --port 8001     # back end
+npm run dev --prefix frontend             # page at http://localhost:5173
+
+uv run pytest tests/unit tests/integration
+uv run python run_evals.py
+npm run lint --prefix frontend
+npm test --prefix frontend
 ```
 
----
+The tests use no key and no network, and they don't touch `data/`.
 
-## 🛠️ Developer Diagnostics
+**Developer mode** (in the SYSTEM page) shows the steps, timings and events of each request.
 
-Toggle **DEVELOPER MODE** under the `SYSTEM` tab in the sidebar to review:
-- Latency statistics per agent node.
-- Live event bus execution timelines.
-- Raw JSON state payloads.
-- MCP subprocess connection states.
-
----
-
-## 🤖 AI Agentic Development Guide
-
-For details on the agentic development lifecycle, evaluation loops, local playgrounds, and pre-deployment workflows designed for AI coding assistants, refer to the **[GEMINI.md](./jarvis/GEMINI.md)** specification document.
+For AI coding assistants, see [GEMINI.md](./jarvis/GEMINI.md).

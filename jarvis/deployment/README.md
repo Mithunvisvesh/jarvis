@@ -2,6 +2,8 @@
 
 This guide provides instructions for deploying the JARVIS agent platform locally using containers or deploying it to production on Google Cloud Run.
 
+> **Don't put JARVIS on the internet as it is.** The API has no login, so anyone with the address could read, change and send your saved data to the AI provider. It also refuses every host name except this computer's. Section 3 is kept for reference and was written for the first release.
+
 ---
 
 ## 1. Environment Configuration
@@ -10,8 +12,8 @@ Before deploying, ensure you have the required environment variables. Create a `
 
 | Variable | Description | Default | Required |
 | --- | --- | --- | --- |
-| `GEMINI_API_KEY` | Google Gemini API Authentication Key | None | Yes |
-| `USE_WORKFLOW` | If true, routes queries via the Event-Driven A2A mesh | `true` | No |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Main AI model, on the free plan | None | No |
+| `GROQ_API_KEY` | Fallback AI model, on the free plan | None | No |
 | `PORT` | FastAPI server runtime port | `8001` | No |
 
 ---
@@ -23,9 +25,9 @@ You can build and run JARVIS locally using Docker and Docker Compose.
 ### Build and Run with Docker Compose
 From the `jarvis/` directory, run:
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
-This launches the FastAPI backend on port `8001` and binds all local storage paths for memory, reminders, and traces.
+This launches the FastAPI backend on port `8001` and the page on port `4173`, both only for this computer, and keeps the saved data in `data/` and `logs/`.
 
 ### Manual Docker Execution
 To run only the backend server in a standalone container:
@@ -34,7 +36,7 @@ To run only the backend server in a standalone container:
 docker build -t jarvis-backend:latest .
 
 # Run the container
-docker run -p 8001:8001 --env-file .env jarvis-backend:latest
+docker run -p 127.0.0.1:8001:8001 --env-file .env jarvis-backend:latest
 ```
 
 ---
@@ -72,13 +74,12 @@ gcloud run deploy jarvis-backend \
     --image gcr.io/YOUR_PROJECT_ID/jarvis-backend:latest \
     --platform managed \
     --region us-central1 \
-    --set-env-vars GEMINI_API_KEY=YOUR_GEMINI_API_KEY,USE_WORKFLOW=true \
-    --allow-unauthenticated
+    --no-allow-unauthenticated
 ```
 
 ---
 
 ## 4. Production Security Recommendations
 
-- **API Secret Management**: Do not pass `GEMINI_API_KEY` in plain text. Instead, configure Google Secret Manager and reference the secret in the Cloud Run service definition.
+- **API Secret Management**: Do not pass API keys in plain text. Instead, configure Google Secret Manager and reference the secret in the Cloud Run service definition.
 - **VPC Service Controls**: If integrating JARVIS with corporate database systems, restrict the Cloud Run service to internal traffic using a Serverless VPC Access connector.

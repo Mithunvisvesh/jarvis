@@ -1,4 +1,3 @@
-import React from 'react';
 import { 
   MessageSquare, 
   Calendar, 
@@ -16,7 +15,7 @@ export default function Sidebar({ currentView, setCurrentView }) {
   ];
 
   return (
-    <div style={{
+    <nav aria-label="Main" style={{
       width: 'var(--space-16)',
       height: '100%',
       backgroundColor: 'rgba(5, 8, 16, 0.95)',
@@ -63,8 +62,9 @@ export default function Sidebar({ currentView, setCurrentView }) {
           const isActive = currentView === item.id;
           
           return (
-            <div 
+            <button 
               key={item.id}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => setCurrentView(item.id)}
               title={item.label}
               style={{
@@ -121,14 +121,15 @@ export default function Sidebar({ currentView, setCurrentView }) {
                   boxShadow: '0 0 6px var(--accent-cyan)'
                 }} />
               )}
-            </div>
+            </button>
           );
         })}
       </div>
 
       {/* System Settings & Diagnostics (replacing Dev Mode toggle) */}
-      <div 
+      <button 
         onClick={() => setCurrentView('settings')}
+        aria-current={currentView === 'settings' ? 'page' : undefined}
         title="SYSTEM SETTINGS & DIAGNOSTICS"
         style={{
           width: 'var(--space-13)',
@@ -183,7 +184,7 @@ export default function Sidebar({ currentView, setCurrentView }) {
             boxShadow: '0 0 6px var(--accent-cyan)'
           }} />
         )}
-      </div>
-    </div>
+      </button>
+    </nav>
   );
 }

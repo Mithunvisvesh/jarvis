@@ -1,44 +1,16 @@
 import unittest
-import os
-import json
-import shutil
-from datetime import datetime, timedelta
+from datetime import datetime
 
-from app.reminder_parser import parse_reminder, deterministic_parse
+from app.reminder_parser import deterministic_parse
 from app.reminder_store import (
     load_reminders,
-    save_reminders,
     add_reminder,
     update_reminder,
     delete_reminder,
-    get_due_reminders,
-    REMINDERS_FILE,
-    DATA_DIR
+    get_due_reminders
 )
 
 class TestReminderSystem(unittest.TestCase):
-    def setUp(self):
-        # Setup temporary store
-        self.backup_exists = os.path.exists(REMINDERS_FILE)
-        if self.backup_exists:
-            self.backup_path = REMINDERS_FILE + ".bak"
-            shutil.copy2(REMINDERS_FILE, self.backup_path)
-        
-        # Start with empty database
-        os.makedirs(DATA_DIR, exist_ok=True)
-        with open(REMINDERS_FILE, "w", encoding="utf-8") as f:
-            json.dump([], f)
-
-    def tearDown(self):
-        # Restore backup database
-        if self.backup_exists:
-            if os.path.exists(self.backup_path):
-                shutil.copy2(self.backup_path, REMINDERS_FILE)
-                os.remove(self.backup_path)
-        else:
-            if os.path.exists(REMINDERS_FILE):
-                os.remove(REMINDERS_FILE)
-
     def test_deterministic_parser(self):
         """Verifies that reminder_parser processes weekly, daily, and one-time tasks deterministically offline."""
         # 1. Weekly sunday reminder
@@ -82,7 +54,7 @@ class TestReminderSystem(unittest.TestCase):
         
         # Update
         updated = update_reminder(rem["id"], {"status": "completed"})
-        self.assertEqual(updated["status"], "completed")
+        self.assertIsNotNone(updated["done_for"])  # a weekly one is done for this week, not for good
         
         # Delete
         success = delete_reminder(rem["id"])
@@ -91,12 +63,13 @@ class TestReminderSystem(unittest.TestCase):
 
     def test_get_due_reminders_detection(self):
         """Verifies that get_due_reminders matches active tasks at system time and ignores completed ones."""
+        made = datetime(2026, 6, 20, 7, 0)
         # 1. Add daily reminder
-        rem_daily = add_reminder("Daily check", "daily", "08:00")
+        rem_daily = add_reminder("Daily check", "daily", "08:00", now=made)
         # 2. Add weekly Sunday reminder
-        rem_weekly = add_reminder("Weekly call", "weekly", "09:00", "Sunday")
+        rem_weekly = add_reminder("Weekly call", "weekly", "09:00", "Sunday", now=made)
         # 3. Add one-time completed reminder
-        rem_completed = add_reminder("Done task", "one-time", "08:00")
+        rem_completed = add_reminder("Done task", "one-time", "08:00", now=made)
         update_reminder(rem_completed["id"], {"status": "completed"})
 
         # Check daily at 08:00 AM on Sunday
@@ -108,11 +81,11 @@ class TestReminderSystem(unittest.TestCase):
 
         # Check weekly at 09:00 AM on Sunday
         dt_sunday_9am = datetime(2026, 6, 21, 9, 0)
+        update_reminder(rem_daily["id"], {"status": "completed"}, now=dt_sunday_8am)
         due_list = get_due_reminders(dt_sunday_9am)
         self.assertEqual(len(due_list), 1)
         self.assertEqual(due_list[0]["id"], rem_weekly["id"])
 
-        # Check weekly at 09:00 AM on Monday (wrong day of week)
-        dt_monday_9am = datetime(2026, 6, 22, 9, 0)
-        due_list = get_due_reminders(dt_monday_9am)
-        self.assertEqual(len(due_list), 0)
+        # Check the weekly one two days later (wrong day of week); the daily one is back
+        due_list = get_due_reminders(datetime(2026, 6, 23, 9, 1))
+        self.assertEqual([r["id"] for r in due_list], [rem_daily["id"]])
