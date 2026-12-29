@@ -31,6 +31,7 @@ All notable changes to the **JARVIS** capstone project will be documented in thi
 - Invented system readings, and the GitHub, Notion and Google Calendar switches that did nothing.
 
 ### Fixed
+- The GPU load is read again, on Windows also for Intel and AMD. The old package read only NVIDIA cards and didn't work with Python 3.12.
 - Damaged data files were overwritten with empty ones.
 - Reminders from the Agenda form never alerted.
 - A message could be handled twice when the connection was cut.
