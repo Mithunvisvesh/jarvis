@@ -1,44 +1,45 @@
-# STRIDE Threat Model — Project JARVIS
+# Threat model
 
-This threat model outlines the security risks and mitigations identified for the JARVIS agent architecture, classified according to the STRIDE framework.
+What could go wrong with JARVIS, sorted by the STRIDE categories, and what is done about it. See also [SECURITY.md](./SECURITY.md).
 
----
+## 1. What it covers
 
-## 1. System Boundaries & Data Flow
+JARVIS runs on one computer for one person: a FastAPI back end, a React page, and JSON files. There are no user accounts.
 
-JARVIS operates as a multi-agent system exposing a FastAPI backend and a React frontend. The data flows:
-1. **User input** via SSE stream `/api/chat/stream` or POST `/api/chat`.
-2. **Orchestrator routing** to specialized agents (Telemetry, Memory, Reminder).
-3. **MCP Tool execution** invoking local system diagnostics, file-system edits (`memory.json`, `reminders.json`), or external API queries.
-4. **Structured Tracing** recording agent logs to `logs/traces.json`.
+1. A message goes from the page to `/api/chat/stream` or `/api/chat`.
+2. Rules in `app/router.py` decide what it is about. A free-form request goes to the AI model, which may use a fixed list of tools.
+3. Reminders, missions and memories are saved in `data/reminders.json`, `missions.json` and `facts.json`.
+4. The steps of the last 50 requests are kept in `logs/traces.json`.
 
----
+Outside the boundary: the AI providers (Cloudflare, Groq), and the browser's speech recognition.
 
-## 2. STRIDE Analysis & Mitigations
+## 2. Threats
 
-### Spoofing (Identity)
-* **Threat**: An attacker spoofs a session ID or user ID to access another user's reminders, memories, or system diagnostic stats.
-* **Mitigation**: User sessions are isolated on the backend using strict `user_id` and `session_id` keys in `InMemorySessionService`. Files are indexed in private sub-paths or scoped JSON entries.
+### Spoofing
+* **Threat**: A website open in the same browser, or another device, talks to the API as if it were Jarvis's page.
+* **What is done**: `app/local_guard.py` refuses other origins and unknown host names. The start scripts and Docker Compose make the server reachable only from this computer.
+* **What remains**: There is no login. Any program on the same computer can use the API.
 
-### Tampering (Data Modification)
-* **Threat**: Malicious user prompts inject instructions to delete all reminders or overwrite system configurations via tool execution.
-* **Mitigation**: Memory and reminder tool execution is tightly constrained. The Memory Agent uses standard file-writing methods and only deletes facts matching validated UUIDs via `delete_fact`. Reminders are updated via structured schemas only.
+### Tampering
+* **Threat**: A message, a note or a saved text tricks the AI into changing or deleting data.
+* **What is done**: Tools check every value and make at most 6 changes for each question. Deleting needs the user's click. Files are replaced in one step, a damaged file is set aside, and a backup is made before a wipe.
+* **What remains**: The AI can add or change a reminder, mission or memory without a click. The reply shows what was changed.
 
-### Repudiation (Action Denial)
-* **Threat**: A user or background agent triggers system calls or memory updates, and there is no record of which component initiated the action.
-* **Mitigation**: We implement **Trace Observability** (`app/trace_store.py`). Every single orchestrator routing decision, tool invocation, memory storage event, and synthesizer event is logged with precise timestamps, sender IDs, and request/workflow IDs into `logs/traces.json`.
+### Repudiation
+* **Threat**: Something was changed and nobody can tell why.
+* **What is done**: `app/trace_store.py` records the message, the steps, the tools and the times of each request.
+* **What remains**: Only the last 50 requests are kept, and the file can be edited or deleted.
 
-### Information Disclosure (Data Leakage)
-* **Threat**: User's private memories (e.g. personal deadlines, passwords, sister's birthday) or system telemetry details leak into public logs or git repositories.
-* **Mitigation**: The `.gitignore` file explicitly ignores the `data/` and `logs/` directories, preventing `memory.json`, `reminders.json`, and `traces.json` from ever being committed. All data is stored strictly locally (offline-first).
+### Information disclosure
+* **Threat**: Private memories or messages reach others.
+* **What is done**: Git ignores `data/`, `logs/` and `.env`, and the Docker image leaves them out. The briefing and, unless allowed, notes are kept out of everything sent to a model.
+* **What remains**: AI answers need data from the user, so the provider sees it. The files on disk are not encrypted, and traces contain the messages.
 
-### Denial of Service (System Overload)
-* **Threat**: Large inputs, infinite loops in agent-to-agent collaboration, or open SSE stream handles exhaust server resources (CPU/RAM/File Handles).
-* **Mitigation**:
-  - The Event Bus enforces simple routing with a max execution path.
-  - The `/api/chat/stream` SSE generator implements a strict `15.0` second timeout on queue reads.
-  - Telemetry updates are buffered and limited in frequency.
+### Denial of service
+* **Threat**: Loops, long answers or many requests block the app or use up the free AI limits.
+* **What is done**: Each question has limits: 8 model calls, 10 tool calls, 12,000 tokens and 60 seconds for the assistant, and 120 seconds in all. Each chat handles one message at a time. When a provider reports a limit, it is paused.
+* **What remains**: There is no limit on the number of requests from this computer.
 
-### Elevation of Privilege (Unprivileged Execution)
-* **Threat**: Prompt injection tricks the agent into running arbitrary shell commands (e.g., via MCP tool interface).
-* **Mitigation**: JARVIS implements an **in-process MCP Server** (`tools/mcp_server.py`) that strictly exposes a whitelisted list of functions (`get_system_stats`, `get_memories`, `add_memory`, `delete_memory`, `get_due_reminders`). Direct terminal or CLI tool execution is completely disabled on the server.
+### Elevation of privilege
+* **Threat**: The AI is tricked into running commands or programs.
+* **What is done**: No tool runs commands. It can open only what the user put on a list (empty by default), and only after a click. The MCP server is a separate process with four tools that only read: `get_system_stats`, `get_memories`, `get_reminders` and `get_due_reminders`.

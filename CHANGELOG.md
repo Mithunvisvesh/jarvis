@@ -11,13 +11,16 @@ All notable changes to the **JARVIS** capstone project will be documented in thi
 - **An assistant that uses tools**: changes reminders, ticks off mission tasks, and finds and saves memories from free-form requests. Deleting needs a click on a card.
 - **Daily briefing**, **notes search** (read-only, off by default), **desktop alerts**, **opening things from an approved list** (off by default, a click every time), **hands-free voice** and a stop button for speech.
 - **Snooze, dismiss and edit** for reminders.
+- `open_jarvis.bat` for a desktop shortcut on Windows: starts Jarvis if needed and opens the page.
 - `tools/live_check.py` checks the AI keys with a few small calls.
 - Front-end tests, and back-end tests that need no key and no network.
 
 ### Changed
 - Reminders understand dates and weekdays, become overdue, and are ticked off for one turn at a time.
 - New Session clears only the chat. Wiping data is in Settings, asks first and leaves a backup.
-- Simple requests are recognized by rules, without an AI call.
+- Simple requests are recognized by rules, without an AI call. The rules save only what is clearly worded; the rest goes to the AI.
+- `cloudbuild.yaml` no longer deploys open to everyone.
+- `SECURITY.md` and `THREAT_MODEL.md` are rewritten to match the code, including what is not protected.
 - The API answers only Jarvis's own pages on this computer.
 - Docker publishes its ports only to this computer, and `.env` is no longer copied into the image.
 - The start scripts install the front-end packages. Node.js 20.19+ or 22.12+ is needed.
@@ -31,6 +34,9 @@ All notable changes to the **JARVIS** capstone project will be documented in thi
 - Reminders from the Agenda form never alerted.
 - A message could be handled twice when the connection was cut.
 - "Program" was read as a question about RAM.
+
+### Still open
+- See "Still to do" in the [README](./README.md#still-to-do).
 
 ---
 

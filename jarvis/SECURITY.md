@@ -1,34 +1,28 @@
-# SECURITY Policy & Guidelines
+# Security
 
-This document outlines the security posture, vulnerability reporting process, and active defense guards implemented within JARVIS.
+JARVIS is made for one person on their own computer. It has no login, so **don't put it on the internet or on a shared network**.
 
-## 1. Security Architecture
+## 1. What protects your data
 
-JARVIS implements a multi-tiered security defense-in-depth architecture:
+- **Only Jarvis's own pages can use the API.** `app/local_guard.py` refuses requests from other websites and for unknown host names. This doesn't stop other programs on the same computer.
+- **Your data stays in files on your computer**, in `data/` and `logs/`. Git ignores both folders. The files are not encrypted.
+- **AI answers do leave the computer.** For a question that uses AI, the provider (Cloudflare or Groq) gets your message, the short profile in `app/config.py`, the last few chat messages, and the memories, reminders, missions or readings the answer needs. Without a key, nothing is sent.
+- **The daily briefing is never sent.** Passages from your notes are sent only if you set `JARVIS_NOTES_TO_CLOUD` to `true`.
+- **Voice:** the browser turns speech into text. Chrome sends the sound to Google for that.
+- **Keys** are read from `.env`, which Git and the Docker image leave out.
 
-- **Input Guard Filtering**: Sanitizes user requests at the API boundary to block common prompt injection attacks, system override instructions, and unauthorized command executions.
-- **Strict Schema Enforcement**: All backend responses are validated against a Pydantic `JarvisResponse` model to ensure malformed or unexpected model outputs never reach the frontend.
-- **Local Storage Isolation**: Reminders and memory facts are saved inside a git-ignored `data/` subdirectory. No private telemetry or user data is sent to external servers unless explicit integration is enabled.
+## 2. What limits the AI
 
-## 2. Prompt Injection Defense
+- It can use only the tools listed in `app/assistant_tools.py`. Every value is checked. There is no tool for running commands, changing files or sending messages.
+- Deleting something, or opening something from your list, needs your click on a card.
+- Each question has limits for model calls, tool calls, changes, tokens and time.
+- A keyword check in `app/chat_service.py` refuses obvious attempts to override the instructions, such as "ignore previous". It is easy to get around, so the points above are the real protection.
 
-All user inputs entering through `/api/chat` or `/api/chat/stream` pass through a pattern-matching filter in `server.py` checking for known prompt injection payloads:
-- `ignore previous instructions`
-- `bypass security`
-- `system override`
-- `ignore all rules`
+## 3. Checks
 
-If a signature is matched, the backend instantly rejects the request and returns a standard security alert payload.
+- `.pre-commit-config.yaml` sets up a Semgrep security scan. It runs only where [pre-commit](https://pre-commit.com/) is installed; nothing enforces it.
+- Known problems in front-end packages: run `npm audit` in `frontend/`. Open ones are listed in the README under "Still to do".
 
-## 3. Automated Static Analysis
+## 4. Reporting a problem
 
-We enforce security compliance at commit time using static analysis:
-- **Semgrep**: Configured via pre-commit hooks (`.pre-commit-config.yaml`) to run security audits on Python code.
-- **Dependency Scan**: Checked periodically to ensure no vulnerable Python libraries are bundled in `pyproject.toml`.
-
-## 4. Reporting a Vulnerability
-
-If you discover a security vulnerability, please do not open a public GitHub issue. Instead, report it privately:
-1. Email: `security@example.com`
-2. Include a detailed description of the vulnerability, a proof of concept (PoC), and steps to reproduce.
-3. We will acknowledge receipt within 48 hours and coordinate a patch release.
+Please open an issue on GitHub that says you found a security problem, **without the details**, and ask for a private way to send them. This is a personal project, so there is no promised response time.

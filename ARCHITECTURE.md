@@ -59,7 +59,7 @@ The steps run in one process. They report progress as typed events on an in-memo
 
 ## 5. MCP
 
-`tools/mcp_server.py` offers `get_system_stats`, `get_memories`, `get_reminders` and `get_due_reminders` over the Model Context Protocol, as a separate process. Jarvis itself uses it for system stats. `/api/mcp` gives the same tools over HTTP. The other data is read directly.
+`tools/mcp_server.py` is a small, hand-written tool server that runs as a separate process. It uses the JSON-RPC messages `tools/list` and `tools/call` from the Model Context Protocol, over standard input and output, and offers `get_system_stats`, `get_memories`, `get_reminders` and `get_due_reminders`. It is not a complete MCP server: the `initialize` step is missing, so ordinary MCP clients can't connect yet. Jarvis itself uses it for system stats. `/api/mcp` gives the same tools over HTTP. The other data is read directly.
 
 ## 6. Safety
 

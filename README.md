@@ -4,6 +4,8 @@ JARVIS runs on your own computer. It keeps your reminders, missions and memories
 
 It works without any AI key: then it follows simple requests by rules. With a free key it also understands free-form requests and uses its own tools to carry them out.
 
+> **Status: it works, and it is still being developed.** What is missing or untested is under [Still to do](#still-to-do).
+
 ---
 
 ## What it can do
@@ -106,6 +108,24 @@ From the first release in July 2026. The current pages have the same look, but s
 ![Chat](./jarvis/docs/images/dashboard_chat.png)
 ![Missions](./jarvis/docs/images/dashboard_missions.png)
 ![Developer mode](./jarvis/docs/images/developer_mode.png)
+
+---
+
+## Still to do
+
+**Not tested yet**
+- A real microphone, spoken answers and desktop notifications (only stand-ins so far)
+- The Docker build
+- Longer everyday use. Unusual wordings can still be misread, so check what Jarvis says it saved
+
+**To improve**
+- Bring the profile in `jarvis/app/config.py` up to date. It is from July 2026
+- Update the front-end packages: `npm audit` lists 13 known problems
+- Complete the MCP server, so that ordinary MCP clients can connect
+- New screenshots
+
+**Planned**
+- Calendar and email: reading first, then drafts, and nothing sent without a click
 
 ---
 
