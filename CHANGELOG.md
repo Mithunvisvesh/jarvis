@@ -11,6 +11,7 @@ All notable changes to the **JARVIS** capstone project will be documented in thi
 - **An assistant that uses tools**: changes reminders, ticks off mission tasks, and finds and saves memories from free-form requests. Deleting needs a click on a card.
 - **Daily briefing**, **notes search** (read-only, off by default), **desktop alerts**, **opening things from an approved list** (off by default, a click every time), **hands-free voice** and a stop button for speech.
 - **Snooze, dismiss and edit** for reminders.
+- **A complete MCP server**: other apps can connect and read reminders, memories and system readings. It supports the current protocol version and the earlier ones.
 - `open_jarvis.bat` for a desktop shortcut on Windows: starts Jarvis if needed and opens the page.
 - `tools/live_check.py` checks the AI keys with a few small calls.
 - Front-end tests, and back-end tests that need no key and no network.

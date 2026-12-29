@@ -65,6 +65,23 @@ Check the keys with a few small calls:
 uv run python -m tools.live_check
 ```
 
+### Use it from another app (optional)
+
+Jarvis has an MCP server, so apps that support the [Model Context Protocol](https://modelcontextprotocol.io) can read your reminders, memories and system readings. It has no tools that change something, and Jarvis doesn't have to be running. In the settings of the other app, add this with your own path:
+
+```json
+{
+  "mcpServers": {
+    "jarvis": {
+      "command": "uv",
+      "args": ["run", "--directory", "C:/path/to/jarvis/jarvis", "python", "-m", "tools.mcp_server"]
+    }
+  }
+}
+```
+
+**What the other app reads may go to its own AI.** Connect only apps you trust with your memories.
+
 ### Other settings
 All are explained in [`.env.example`](./jarvis/.env.example), including the notes folders.
 
@@ -121,7 +138,6 @@ From the first release in July 2026. The current pages have the same look, but s
 **To improve**
 - Bring the profile in `jarvis/app/config.py` up to date. It is from July 2026
 - Update the front-end packages: `npm audit` lists 13 known problems
-- Complete the MCP server, so that ordinary MCP clients can connect
 - New screenshots
 
 **Planned**

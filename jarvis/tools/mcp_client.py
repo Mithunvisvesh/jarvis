@@ -3,6 +3,8 @@ import os
 import json
 import subprocess
 
+from tools.mcp_server import META_CAPABILITIES, META_VERSION, VERSION, handle_mcp_request
+
 def call_mcp_tool(tool_name: str, arguments: dict = None) -> dict:
     """Calls a tool strictly routed through the Model Context Protocol server over stdio transport."""
     payload = {
@@ -10,7 +12,12 @@ def call_mcp_tool(tool_name: str, arguments: dict = None) -> dict:
         "method": "tools/call",
         "params": {
             "name": tool_name,
-            "arguments": arguments or {}
+            "arguments": arguments or {},
+            "_meta": {
+                META_VERSION: VERSION,
+                META_CAPABILITIES: {},
+                "io.modelcontextprotocol/clientInfo": {"name": "jarvis", "version": "0.1.0"}
+            }
         },
         "id": 1
     }
@@ -49,10 +56,12 @@ def call_mcp_tool(tool_name: str, arguments: dict = None) -> dict:
             
     except (Exception, subprocess.TimeoutExpired) as e:
         # Fallback to direct function call for robust testing environment execution
-        from tools.mcp_server import handle_mcp_request
         response = handle_mcp_request(payload)
         
     if "error" in response:
         raise RuntimeError(f"MCP Tool Error [{tool_name}]: {response['error']['message']}")
         
-    return response["result"]
+    result = response["result"]
+    if result["isError"]:
+        raise RuntimeError(f"MCP Tool Error [{tool_name}]: {result['content'][0]['text']}")
+    return result["structuredContent"]

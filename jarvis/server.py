@@ -6,9 +6,10 @@ import html as html_lib
 from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, ValidationError
-from fastapi import FastAPI, Query, HTTPException, Response
+from fastapi import FastAPI, Query, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from dotenv import load_dotenv
 
 # Load local environment variables
@@ -26,7 +27,7 @@ from app.reminder_store import (
     InvalidReminder, load_reminders, list_reminders, add_reminder, update_reminder, snooze_reminder,
     dismiss_reminder, delete_reminder, get_due_reminders, clear_reminders)
 from app.reminder_time import with_state
-from tools.mcp_server import handle_mcp_request
+from tools.mcp_server import McpError, error_reply, handle_mcp_http, parse_message
 from tools.telemetry_server import get_system_stats
 from app.demo_data import load_demo_data
 from app.mission_planner import create_mission
@@ -182,8 +183,17 @@ async def get_trace_detail_endpoint(workflow_id: str):
 
 # --- STEP 6: MODEL CONTEXT PROTOCOL (MCP) ROUTE ---
 @app.post("/api/mcp")
-async def mcp_server_endpoint(rpc_request: dict):
-    return handle_mcp_request(rpc_request)
+async def mcp_server_endpoint(request: Request):
+    try:
+        message = parse_message(await request.body())
+    except McpError as e:
+        status, reply = 400, error_reply(None, e.error)
+    else:
+        status, reply = await run_in_threadpool(handle_mcp_http, message, request.headers)
+    if reply is None:
+        return Response(status_code=status)
+    # Not JSONResponse: it fails on half a character ("\ud800") that a client sent and gets back
+    return Response(json.dumps(reply), status_code=status, media_type="application/json")
 
 # --- REMINDERS API ENDPOINTS ---
 class ReminderCreate(BaseModel):

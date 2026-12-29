@@ -8,6 +8,7 @@ JARVIS is made for one person on their own computer. It has no login, so **don't
 - **Your data stays in files on your computer**, in `data/` and `logs/`. Git ignores both folders. The files are not encrypted.
 - **AI answers do leave the computer.** For a question that uses AI, the provider (Cloudflare or Groq) gets your message, the short profile in `app/config.py`, the last few chat messages, and the memories, reminders, missions or readings the answer needs. Without a key, nothing is sent.
 - **The daily briefing is never sent.** Passages from your notes are sent only if you set `JARVIS_NOTES_TO_CLOUD` to `true`.
+- **Other apps:** if you connect one to the MCP server, it can read your reminders and memories, and may send them to its own AI. Nothing is connected by default.
 - **Voice:** the browser turns speech into text. Chrome sends the sound to Google for that.
 - **Keys** are read from `.env`, which Git and the Docker image leave out.
 

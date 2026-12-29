@@ -33,7 +33,7 @@ Outside the boundary: the AI providers (Cloudflare, Groq), and the browser's spe
 ### Information disclosure
 * **Threat**: Private memories or messages reach others.
 * **What is done**: Git ignores `data/`, `logs/` and `.env`, and the Docker image leaves them out. The briefing and, unless allowed, notes are kept out of everything sent to a model.
-* **What remains**: AI answers need data from the user, so the provider sees it. The files on disk are not encrypted, and traces contain the messages.
+* **What remains**: AI answers need data from the user, so the provider sees it. An app that the user connects to the MCP server can read reminders and memories. The files on disk are not encrypted, and traces contain the messages.
 
 ### Denial of service
 * **Threat**: Loops, long answers or many requests block the app or use up the free AI limits.
